@@ -3,6 +3,7 @@ export const MC_CONFIG = {
   SERVER_TYPE: "cx23",
   IMAGE: "ubuntu-24.04",
   LOCATION: "nbg1",
+  SSH_KEYS: ["default-ssh-key"],
   MC_VERSION: "1.21.4",
   MC_MEMORY: "3G",
   MC_OPS: "Steve",

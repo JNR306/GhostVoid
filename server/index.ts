@@ -66,6 +66,7 @@ export default {
             server_type: MC_CONFIG.SERVER_TYPE,
             image: MC_CONFIG.IMAGE,
             location: MC_CONFIG.LOCATION,
+            ssh_keys: MC_CONFIG.SSH_KEYS,
             volumes: [Number(env.VOLUME_ID)],
             labels: { app: "minecraft" },
             user_data: buildCloudInit(env),
