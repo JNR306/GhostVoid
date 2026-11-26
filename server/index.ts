@@ -93,12 +93,11 @@ export default {
       const server = await getServer(env.HCLOUD_TOKEN);
       if (!server) return Response.json({ ok: true });
 
-      const ip = server.public_net?.ipv4?.ip;
       let graceful = false;
 
-      if (ip) {
+      if (server.status === "running" && env.CF_RECORD_NAME) {
         try {
-          const res = await fetch(`http://${ip}:8080/stop`, {
+          const res = await fetch(`http://${env.CF_RECORD_NAME}:8080/stop`, {
             method: "POST",
             headers: { "X-Pin": env.ADMIN_PIN },
             signal: AbortSignal.timeout(3000),
@@ -123,10 +122,11 @@ export default {
       }
 
       const server = await getServer(env.HCLOUD_TOKEN);
-      const ip = server?.public_net?.ipv4?.ip;
-      if (!ip) return Response.json({ error: "Server offline" }, { status: 409 });
+      if (server?.status !== "running" || !env.CF_RECORD_NAME) {
+        return Response.json({ error: "Server offline" }, { status: 409 });
+      }
 
-      const res = await fetch(`http://${ip}:8080/whitelist`, {
+      const res = await fetch(`http://${env.CF_RECORD_NAME}:8080/whitelist`, {
         method: request.method,
         headers: { "X-Pin": env.ADMIN_PIN, "Content-Type": "application/json" },
         body: request.method === "POST" ? await request.text() : undefined,
