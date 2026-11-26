@@ -14,6 +14,7 @@ async function checkAdmin() {
     })
   ).json();
   isAdmin.value = !!d.admin;
+  if (isAdmin.value && ready.value) loadWhitelist();
 }
 
 function applyHashPin() {
@@ -29,14 +30,43 @@ applyHashPin();
 
 const status = ref("...");
 const running = ref(false);
+const ready = ref(false);
 const stopping = ref(false);
 const msg = ref("");
+const whitelist = ref<string[]>([]);
+const newPlayer = ref("");
 let timer: ReturnType<typeof setInterval>;
+
+async function loadWhitelist() {
+  if (!isAdmin.value || !ready.value) return;
+  const res = await fetch("/api/whitelist", { headers: { "X-Pin": pin.value } });
+  if (res.ok) whitelist.value = (await res.json()).whitelist || [];
+}
+
+async function editWhitelist(action: "add" | "remove", player: string) {
+  const name = player.trim();
+  if (!name) return;
+  const res = await fetch("/api/whitelist", {
+    method: "POST",
+    headers: { "X-Pin": pin.value, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, player: name }),
+  });
+  if (res.ok) {
+    if (action === "add") newPlayer.value = "";
+    await loadWhitelist();
+  } else {
+    msg.value = "Whitelist-Fehler";
+  }
+}
 
 async function refresh() {
   const d = await (await fetch("/api/status")).json();
   running.value = d.state !== "offline";
-  status.value = d.state === "ready" ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+  const wasReady = ready.value;
+  ready.value = d.state === "ready";
+  status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+  if (ready.value && !wasReady) loadWhitelist();
+  if (!ready.value) whitelist.value = [];
 }
 
 async function start() {
@@ -102,6 +132,17 @@ onUnmounted(() => {
       <button type="button" class="danger" :disabled="!running || stopping" @click="forceStop">
         FORCE STOP
       </button>
+
+      <template v-if="ready">
+        <div class="row">
+          <input v-model="newPlayer" placeholder="SPIELER" maxlength="16" />
+          <button type="button" @click="editWhitelist('add', newPlayer)">+</button>
+        </div>
+        <div v-for="p in whitelist" :key="p" class="wl-item">
+          <span>{{ p }}</span>
+          <button type="button" class="del" @click="editWhitelist('remove', p)">×</button>
+        </div>
+      </template>
     </template>
 
     <p v-if="msg">{{ msg }}</p>
@@ -161,6 +202,33 @@ hr {
 input {
   letter-spacing: 0.25em;
   outline: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr 48px;
+  gap: 0.5rem;
+}
+.row input {
+  letter-spacing: 0.05em;
+}
+.row button {
+  padding: 0.9rem 0;
+}
+.wl-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 2px solid #000;
+  padding-left: 0.75rem;
+  font-size: 0.85rem;
+}
+.del {
+  width: 40px;
+  padding: 0.55rem 0;
+  border: none;
+  border-left: 2px solid #000;
+  background: #fff;
+  color: #000;
 }
 p {
   font-weight: 400;

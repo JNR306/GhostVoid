@@ -116,6 +116,29 @@ export default {
       return Response.json({ ok: true, graceful });
     }
 
+    if (pathname === "/api/whitelist") {
+      const pin = request.headers.get("X-Pin") || "";
+      if (!pin || pin !== env.ADMIN_PIN) {
+        return Response.json({ error: "Keine Berechtigung" }, { status: 401 });
+      }
+
+      const server = await getServer(env.HCLOUD_TOKEN);
+      const ip = server?.public_net?.ipv4?.ip;
+      if (!ip) return Response.json({ error: "Server offline" }, { status: 409 });
+
+      const res = await fetch(`http://${ip}:8080/whitelist`, {
+        method: request.method,
+        headers: { "X-Pin": env.ADMIN_PIN, "Content-Type": "application/json" },
+        body: request.method === "POST" ? await request.text() : undefined,
+        signal: AbortSignal.timeout(3000),
+      });
+
+      return new Response(await res.text(), {
+        status: res.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     return new Response(null, { status: 404 });
   },
 };
