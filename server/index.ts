@@ -1,8 +1,8 @@
+import { connect } from "cloudflare:sockets";
 import { MC_CONFIG } from "./config";
 import { buildCloudInit, type McEnv } from "./cloud-init";
 
 const API = "https://" + "api-hetzner-cloud".replace(/-/g, ".") + "/v1";
-const MC_PING = "https://" + "api-mcsrvstat-us".replace(/-/g, ".") + "/3";
 
 interface HetznerServer {
   id: number;
@@ -23,6 +23,20 @@ async function getServer(token: string): Promise<HetznerServer | null> {
   return servers?.at(0) || null;
 }
 
+async function isPortOpen(hostname: string, port: number): Promise<boolean> {
+  try {
+    const socket = connect({ hostname, port });
+    await Promise.race([
+      socket.opened,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 1500)),
+    ]);
+    await socket.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request: Request, env: McEnv): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -36,15 +50,8 @@ export default {
         return Response.json({ state: "starting" });
       }
 
-      const mc = await fetch(`${MC_PING}/${ip}`, {
-        headers: { "User-Agent": "ghostvoid" },
-      }).then((r) => r.json() as Promise<{ online?: boolean; players?: { online?: number; max?: number } }>);
-
-      return Response.json(
-        mc.online
-          ? { state: "ready", players: mc.players?.online ?? 0, max: mc.players?.max ?? 20 }
-          : { state: "starting" }
-      );
+      const ready = await isPortOpen(ip, 25565);
+      return Response.json({ state: ready ? "ready" : "starting" });
     }
 
     if (pathname === "/api/start" && request.method === "POST") {
