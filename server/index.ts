@@ -2,6 +2,13 @@ import { MC_CONFIG } from "./config";
 import { buildCloudInit, type McEnv } from "./cloud-init";
 
 const API = "https://" + "api-hetzner-cloud".replace(/-/g, ".") + "/v1";
+const MC_PING = "https://" + "api-mcsrvstat-us".replace(/-/g, ".") + "/3";
+
+interface HetznerServer {
+  id: number;
+  status: string;
+  public_net?: { ipv4?: { ip?: string } };
+}
 
 async function hcloud(path: string, token: string, init?: RequestInit) {
   return fetch(`${API}${path}`, {
@@ -10,9 +17,9 @@ async function hcloud(path: string, token: string, init?: RequestInit) {
   });
 }
 
-async function getServer(token: string) {
+async function getServer(token: string): Promise<HetznerServer | null> {
   const res = await hcloud("/servers?label_selector=app%3Dminecraft", token);
-  const { servers } = (await res.json()) as { servers?: { id: number; status: string }[] };
+  const { servers } = (await res.json()) as { servers?: HetznerServer[] };
   return servers?.at(0) || null;
 }
 
@@ -22,7 +29,22 @@ export default {
 
     if (pathname === "/api/status") {
       const server = await getServer(env.HCLOUD_TOKEN);
-      return Response.json({ running: !!server, status: server?.status ?? "offline" });
+      if (!server) return Response.json({ state: "offline" });
+
+      const ip = server.public_net?.ipv4?.ip;
+      if (server.status !== "running" || !ip) {
+        return Response.json({ state: "starting" });
+      }
+
+      const mc = await fetch(`${MC_PING}/${ip}`, {
+        headers: { "User-Agent": "ghostvoid" },
+      }).then((r) => r.json() as Promise<{ online?: boolean; players?: { online?: number; max?: number } }>);
+
+      return Response.json(
+        mc.online
+          ? { state: "ready", players: mc.players?.online ?? 0, max: mc.players?.max ?? 20 }
+          : { state: "starting" }
+      );
     }
 
     if (pathname === "/api/start" && request.method === "POST") {

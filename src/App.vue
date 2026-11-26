@@ -21,12 +21,19 @@ let timer: ReturnType<typeof setInterval>;
 
 async function refresh() {
   const d = await (await fetch("/api/status")).json();
-  running.value = !!d.running;
-  status.value = d.running ? `ONLINE (${d.status.toUpperCase()})` : "OFFLINE";
+  running.value = d.state !== "offline";
+  if (d.state === "ready") {
+    status.value = `ONLINE · ${d.players}/${d.max}`;
+  } else if (d.state === "starting") {
+    status.value = "STARTET...";
+  } else {
+    status.value = "OFFLINE";
+  }
 }
 
 async function start() {
   running.value = true;
+  status.value = "STARTET...";
   msg.value = "";
   const d = await (
     await fetch("/api/start", {
