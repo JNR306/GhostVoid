@@ -2,6 +2,7 @@ import { MC_CONFIG } from "./config";
 import updateDnsPy from "./scripts/update-dns.py?raw";
 import destroySelfPy from "./scripts/destroy-self.py?raw";
 import startMcSh from "./scripts/start-mc.sh?raw";
+import adminHookPy from "./scripts/admin-hook.py?raw";
 
 export interface McEnv {
   APP_PIN: string;
@@ -18,6 +19,7 @@ const indent = (text: string) =>
 
 export function buildCloudInit(env: McEnv): string {
   const envFile = [
+    `ADMIN_PIN="${env.ADMIN_PIN}"`,
     `HCLOUD_TOKEN="${env.HCLOUD_TOKEN}"`,
     `CF_API_TOKEN="${env.CF_API_TOKEN}"`,
     `CF_ZONE_ID="${env.CF_ZONE_ID}"`,
@@ -52,12 +54,18 @@ ${indent(updateDnsPy)}
     content: |
 ${indent(destroySelfPy)}
 
+  - path: /usr/local/bin/admin-hook.py
+    permissions: '0755'
+    content: |
+${indent(adminHookPy)}
+
   - path: /usr/local/bin/start-mc.sh
     permissions: '0755'
     content: |
 ${indent(startMcSh)}
 
 runcmd:
+  - nohup python3 /usr/local/bin/admin-hook.py > /dev/null 2>&1 &
   - nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &
 `;
 }

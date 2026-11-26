@@ -29,6 +29,7 @@ applyHashPin();
 
 const status = ref("...");
 const running = ref(false);
+const stopping = ref(false);
 const msg = ref("");
 let timer: ReturnType<typeof setInterval>;
 
@@ -62,8 +63,20 @@ async function start() {
   refresh();
 }
 
-function forceStopPlaceholder() {
-  msg.value = "FORCE STOP";
+async function forceStop() {
+  if (!confirm("Server jetzt sauber speichern und beenden?")) return;
+  stopping.value = true;
+  status.value = "STOPPT...";
+  msg.value = "";
+  const d = await (
+    await fetch("/api/stop", {
+      method: "POST",
+      body: JSON.stringify({ pin: pin.value }),
+    })
+  ).json();
+  if (d.error) msg.value = d.error;
+  stopping.value = false;
+  refresh();
 }
 
 onMounted(() => {
@@ -86,7 +99,7 @@ onUnmounted(() => {
 
     <template v-if="isAdmin">
       <hr />
-      <button type="button" class="danger" :disabled="!running" @click="forceStopPlaceholder">
+      <button type="button" class="danger" :disabled="!running || stopping" @click="forceStop">
         FORCE STOP
       </button>
     </template>

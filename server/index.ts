@@ -84,6 +84,38 @@ export default {
       return Response.json({ ok: true, admin: isAdmin });
     }
 
+    if (pathname === "/api/stop" && request.method === "POST") {
+      const { pin } = (await request.json().catch(() => ({}))) as { pin?: string };
+      if (!pin || pin !== env.ADMIN_PIN) {
+        return Response.json({ error: "Keine Berechtigung" }, { status: 401 });
+      }
+
+      const server = await getServer(env.HCLOUD_TOKEN);
+      if (!server) return Response.json({ ok: true });
+
+      const ip = server.public_net?.ipv4?.ip;
+      let graceful = false;
+
+      if (ip) {
+        try {
+          const res = await fetch(`http://${ip}:8080/stop`, {
+            method: "POST",
+            headers: { "X-Pin": env.ADMIN_PIN },
+            signal: AbortSignal.timeout(3000),
+          });
+          graceful = res.ok;
+        } catch {
+          graceful = false;
+        }
+      }
+
+      if (!graceful) {
+        await hcloud(`/servers/${server.id}`, env.HCLOUD_TOKEN, { method: "DELETE" });
+      }
+
+      return Response.json({ ok: true, graceful });
+    }
+
     return new Response(null, { status: 404 });
   },
 };
