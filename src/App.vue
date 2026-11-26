@@ -15,13 +15,14 @@ async function refresh() {
 
 async function start() {
   running.value = true;
+  msg.value = "";
   const d = await (
     await fetch("/api/start", {
       method: "POST",
       body: JSON.stringify({ pin: pin.value }),
     })
   ).json();
-  msg.value = d.ok ? d.message : d.error;
+  if (d.error) msg.value = d.error;
   refresh();
 }
 
