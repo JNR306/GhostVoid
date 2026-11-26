@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue";
 
+const pin = ref(localStorage.getItem("mc_pin") || "");
+const hasPin = ref(!!pin.value);
+
+function applyHashPin() {
+  const h = new URLSearchParams(location.hash.slice(1)).get("pin");
+  if (!h) return;
+  pin.value = h;
+  hasPin.value = true;
+  localStorage.setItem("mc_pin", h);
+  history.replaceState(null, "", "/");
+}
+applyHashPin();
+
 const status = ref("...");
 const running = ref(false);
-const pin = ref("");
 const msg = ref("");
 let timer: ReturnType<typeof setInterval>;
 
@@ -22,21 +34,33 @@ async function start() {
       body: JSON.stringify({ pin: pin.value }),
     })
   ).json();
-  if (d.error) msg.value = d.error;
+  if (d.error) {
+    msg.value = d.error;
+    pin.value = "";
+    hasPin.value = false;
+    localStorage.removeItem("mc_pin");
+  } else {
+    hasPin.value = true;
+    localStorage.setItem("mc_pin", pin.value);
+  }
   refresh();
 }
 
 onMounted(() => {
   refresh();
   timer = setInterval(refresh, 10000);
+  window.addEventListener("hashchange", applyHashPin);
 });
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => {
+  clearInterval(timer);
+  window.removeEventListener("hashchange", applyHashPin);
+});
 </script>
 
 <template>
   <form @submit.prevent="start">
     <div class="box" :class="{ on: running }">{{ status }}</div>
-    <input v-model="pin" type="password" inputmode="numeric" placeholder="PIN" required />
+    <input v-if="!hasPin" v-model="pin" type="password" inputmode="numeric" placeholder="PIN" required />
     <button :disabled="running">START</button>
     <p v-if="msg">{{ msg }}</p>
   </form>
