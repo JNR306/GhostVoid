@@ -3,6 +3,18 @@ import { ref, onMounted, onUnmounted } from "vue";
 
 const pin = ref(localStorage.getItem("mc_pin") || "");
 const hasPin = ref(!!pin.value);
+const isAdmin = ref(false);
+
+async function checkAdmin() {
+  if (!pin.value) return (isAdmin.value = false);
+  const d = await (
+    await fetch("/api/auth", {
+      method: "POST",
+      body: JSON.stringify({ pin: pin.value }),
+    })
+  ).json();
+  isAdmin.value = !!d.admin;
+}
 
 function applyHashPin() {
   const h = new URLSearchParams(location.hash.slice(1)).get("pin");
@@ -11,6 +23,7 @@ function applyHashPin() {
   hasPin.value = true;
   localStorage.setItem("mc_pin", h);
   history.replaceState(null, "", "/");
+  checkAdmin();
 }
 applyHashPin();
 
@@ -22,7 +35,7 @@ let timer: ReturnType<typeof setInterval>;
 async function refresh() {
   const d = await (await fetch("/api/status")).json();
   running.value = d.state !== "offline";
-  status.value = d.state === "ready" ? "ONLINE" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+  status.value = d.state === "ready" ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
 }
 
 async function start() {
@@ -39,17 +52,24 @@ async function start() {
     msg.value = d.error;
     pin.value = "";
     hasPin.value = false;
+    isAdmin.value = false;
     localStorage.removeItem("mc_pin");
   } else {
     hasPin.value = true;
+    isAdmin.value = !!d.admin;
     localStorage.setItem("mc_pin", pin.value);
   }
   refresh();
 }
 
+function forceStopPlaceholder() {
+  msg.value = "FORCE STOP";
+}
+
 onMounted(() => {
+  checkAdmin();
   refresh();
-  timer = setInterval(refresh, 10000);
+  timer = setInterval(refresh, 4000);
   window.addEventListener("hashchange", applyHashPin);
 });
 onUnmounted(() => {
@@ -63,6 +83,14 @@ onUnmounted(() => {
     <div class="box" :class="{ on: running }">{{ status }}</div>
     <input v-if="!hasPin" v-model="pin" type="password" inputmode="numeric" placeholder="PIN" required />
     <button :disabled="running">START</button>
+
+    <template v-if="isAdmin">
+      <hr />
+      <button type="button" class="danger" :disabled="!running" @click="forceStopPlaceholder">
+        FORCE STOP
+      </button>
+    </template>
+
     <p v-if="msg">{{ msg }}</p>
   </form>
 </template>
@@ -107,6 +135,15 @@ button:disabled {
   border-color: #999;
   color: #777;
   cursor: not-allowed;
+}
+.danger {
+  background: #fff;
+  color: #000;
+}
+hr {
+  border: none;
+  border-top: 2px solid #000;
+  margin: 0.25rem 0;
 }
 input {
   letter-spacing: 0.25em;

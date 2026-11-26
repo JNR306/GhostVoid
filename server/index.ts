@@ -46,17 +46,23 @@ export default {
       if (!server) return Response.json({ state: "offline" });
 
       const ip = server.public_net?.ipv4?.ip;
-      if (server.status !== "running" || !ip) {
-        return Response.json({ state: "starting" });
-      }
+      if (server.status !== "running" || !ip) return Response.json({ state: "starting" });
 
       const ready = await isPortOpen(ip, 25565);
       return Response.json({ state: ready ? "ready" : "starting" });
     }
 
+    if (pathname === "/api/auth" && request.method === "POST") {
+      const { pin } = (await request.json().catch(() => ({}))) as { pin?: string };
+      return Response.json({ admin: !!pin && pin === env.ADMIN_PIN });
+    }
+
     if (pathname === "/api/start" && request.method === "POST") {
       const { pin } = (await request.json().catch(() => ({}))) as { pin?: string };
-      if (pin !== env.APP_PIN) return Response.json({ error: "Falsche PIN" }, { status: 401 });
+      const isAdmin = !!pin && pin === env.ADMIN_PIN;
+      if (!isAdmin && pin !== env.APP_PIN) {
+        return Response.json({ error: "Falsche PIN" }, { status: 401 });
+      }
 
       if (!(await getServer(env.HCLOUD_TOKEN))) {
         const res = await hcloud("/servers", env.HCLOUD_TOKEN, {
@@ -75,7 +81,7 @@ export default {
         if (!res.ok) return Response.json({ error: await res.text() }, { status: res.status });
       }
 
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, admin: isAdmin });
     }
 
     return new Response(null, { status: 404 });

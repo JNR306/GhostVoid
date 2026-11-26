@@ -5,6 +5,7 @@ import startMcSh from "./scripts/start-mc.sh?raw";
 
 export interface McEnv {
   APP_PIN: string;
+  ADMIN_PIN: string;
   HCLOUD_TOKEN: string;
   CF_API_TOKEN: string;
   CF_ZONE_ID: string;
