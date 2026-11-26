@@ -1,6 +1,7 @@
 {
 	"name": "ghostvoid",
 	"version": "0.0.0",
+	"packageManager": "pnpm@11.24.0",
 	"private": true,
 	"type": "module",
 	"scripts": {
