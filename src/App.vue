@@ -1,107 +1,94 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
-import HelloWorld from './components/HelloWorld.vue'
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted } from "vue";
 
-const name = ref('Unknown')
+const status = ref("...");
+const running = ref(false);
+const pin = ref("");
+const msg = ref("");
+let timer: ReturnType<typeof setInterval>;
 
-const getName = async () => {
-  const res = await fetch('/api/')
-  const data = await res.json()
-  name.value = data.name
+async function refresh() {
+  const d = await (await fetch("/api/status")).json();
+  running.value = !!d.running;
+  status.value = d.running ? `ONLINE (${d.status.toUpperCase()})` : "OFFLINE";
 }
+
+async function start() {
+  running.value = true;
+  const d = await (
+    await fetch("/api/start", {
+      method: "POST",
+      body: JSON.stringify({ pin: pin.value }),
+    })
+  ).json();
+  msg.value = d.ok ? d.message : d.error;
+  refresh();
+}
+
+onMounted(() => {
+  refresh();
+  timer = setInterval(refresh, 10000);
+});
+onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="@/assets/logo.svg" width="125" height="125" />
-
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
-      <button class="green" @click="getName" aria-label="get name">
-        Name from API is: {{ name }}
-      </button>
-      <p>Edit <code>server/index.ts</code> to change what the API gets</p>
-      <nav>
-        <RouterLink to="/">Home</RouterLink>
-        <RouterLink to="/about">About</RouterLink>
-      </nav>
-    </div>
-  </header>
-
-  <RouterView />
+  <form @submit.prevent="start">
+    <div class="box" :class="{ on: running }">{{ status }}</div>
+    <input v-model="pin" type="password" inputmode="numeric" placeholder="PIN" required />
+    <button :disabled="running">START</button>
+    <p v-if="msg">{{ msg }}</p>
+  </form>
 </template>
 
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+#app {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  font: 700 0.95rem ui-monospace, monospace;
+}
+</style>
+
 <style scoped>
-header {
-  line-height: 1.5;
-  max-height: 100vh;
+form {
+  width: 280px;
+  display: grid;
+  gap: 0.75rem;
 }
-
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
-}
-
-nav {
+.box, input, button {
   width: 100%;
-  font-size: 12px;
+  padding: 0.9rem;
+  border: 2px solid #000;
+  font: inherit;
   text-align: center;
-  margin-top: 2rem;
 }
-
-nav a.router-link-exact-active {
-  color: var(--color-text);
+.on, button {
+  background: #000;
+  color: #fff;
 }
-
-nav a.router-link-exact-active:hover {
-  background-color: transparent;
-}
-
-nav a {
-  display: inline-block;
-  padding: 0 1rem;
-  border-left: 1px solid var(--color-border);
-}
-
-nav a:first-of-type {
-  border: 0;
-}
-
 button {
-  background-color: hsla(160, 100%, 37%, 1);
-  color: var(--color-background);
-  border: 0;
-  padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
+  letter-spacing: 0.1em;
   cursor: pointer;
-  margin: 1rem 0 0.5rem 0;
 }
-
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
-
-  .logo {
-    margin: 0 2rem 0 0;
-  }
-
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  nav {
-    text-align: left;
-    margin-left: -1rem;
-    font-size: 1rem;
-
-    padding: 1rem 0;
-    margin-top: 1rem;
-  }
+button:disabled {
+  background: #e5e5e5;
+  border-color: #999;
+  color: #777;
+  cursor: not-allowed;
+}
+input {
+  letter-spacing: 0.25em;
+  outline: none;
+}
+p {
+  font-weight: 400;
+  font-size: 0.85rem;
+  text-align: center;
 }
 </style>
