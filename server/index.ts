@@ -13,14 +13,20 @@ interface HetznerServer {
 async function hcloud(path: string, token: string, init?: RequestInit) {
   return fetch(`${API}${path}`, {
     ...init,
+    signal: init?.signal ?? AbortSignal.timeout(4500),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init?.headers },
   });
 }
 
-async function getServer(token: string): Promise<HetznerServer | null> {
-  const res = await hcloud("/servers?label_selector=app%3Dminecraft", token);
-  const { servers } = (await res.json()) as { servers?: HetznerServer[] };
-  return servers?.at(0) || null;
+async function getServer(token: string): Promise<HetznerServer | null | undefined> {
+  try {
+    const res = await hcloud("/servers?label_selector=app%3Dminecraft", token);
+    if (!res.ok) return undefined;
+    const { servers } = (await res.json()) as { servers?: HetznerServer[] };
+    return servers?.at(0) || null;
+  } catch {
+    return undefined;
+  }
 }
 
 async function isPortOpen(hostname: string, port: number): Promise<boolean> {
@@ -43,6 +49,7 @@ export default {
 
     if (pathname === "/api/status") {
       const server = await getServer(env.HCLOUD_TOKEN);
+      if (server === undefined) return new Response(null, { status: 204 });
       if (!server) return Response.json({ state: "offline" });
 
       const ip = server.public_net?.ipv4?.ip;
@@ -54,7 +61,10 @@ export default {
 
     if (pathname === "/api/auth" && request.method === "POST") {
       const { pin } = (await request.json().catch(() => ({}))) as { pin?: string };
-      return Response.json({ admin: !!pin && pin === env.ADMIN_PIN });
+      const isAdmin = !!pin && pin === env.ADMIN_PIN;
+      const valid = isAdmin || (!!pin && pin === env.APP_PIN);
+      if (!valid) return Response.json({ valid: false }, { status: 401 });
+      return Response.json({ valid: true, admin: isAdmin });
     }
 
     if (pathname === "/api/start" && request.method === "POST") {

@@ -1,34 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 
 const pin = ref(localStorage.getItem("mc_pin") || "");
-const hasPin = ref(!!pin.value);
+const pinInput = ref<HTMLInputElement | null>(null);
+const authed = ref(false);
 const isAdmin = ref(false);
-
-async function checkAdmin() {
-  if (!pin.value) return (isAdmin.value = false);
-  const d = await (
-    await fetch("/api/auth", {
-      method: "POST",
-      body: JSON.stringify({ pin: pin.value }),
-    })
-  ).json();
-  isAdmin.value = !!d.admin;
-  if (isAdmin.value && ready.value) loadWhitelist();
-}
-
-function applyHashPin() {
-  const h = new URLSearchParams(location.hash.slice(1)).get("pin");
-  if (!h) return;
-  pin.value = h;
-  hasPin.value = true;
-  localStorage.setItem("mc_pin", h);
-  history.replaceState(null, "", "/");
-  checkAdmin();
-}
-applyHashPin();
+const checking = ref(false);
 
 const status = ref("...");
+const known = ref(false);
 const running = ref(false);
 const ready = ref(false);
 const stopping = ref(false);
@@ -36,6 +16,65 @@ const msg = ref("");
 const whitelist = ref<string[]>([]);
 const newPlayer = ref("");
 let timer: ReturnType<typeof setInterval>;
+
+async function login(candidate: string) {
+  if (!candidate || checking.value) return;
+  checking.value = true;
+  msg.value = "";
+  try {
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      body: JSON.stringify({ pin: candidate }),
+    });
+    if (!res.ok) {
+      pin.value = "";
+      authed.value = false;
+      isAdmin.value = false;
+      localStorage.removeItem("mc_pin");
+      msg.value = "Falsche PIN";
+      return;
+    }
+    const d = await res.json();
+    pin.value = candidate;
+    authed.value = true;
+    isAdmin.value = !!d.admin;
+    localStorage.setItem("mc_pin", candidate);
+    await refresh();
+    if (isAdmin.value && ready.value) loadWhitelist();
+  } finally {
+    checking.value = false;
+  }
+}
+
+async function logout() {
+  pin.value = "";
+  authed.value = false;
+  isAdmin.value = false;
+  checking.value = false;
+  known.value = false;
+  running.value = false;
+  ready.value = false;
+  status.value = "...";
+  whitelist.value = [];
+  msg.value = "";
+  localStorage.removeItem("mc_pin");
+  await nextTick();
+  pinInput.value?.focus();
+}
+
+function applyHashPin() {
+  const h = new URLSearchParams(location.hash.slice(1)).get("pin");
+  if (!h) return false;
+  history.replaceState(null, "", "/");
+  login(h);
+  return true;
+}
+
+watch(pin, (val) => {
+  if (!authed.value && val.length === 6) {
+    login(val);
+  }
+});
 
 async function loadWhitelist() {
   if (!isAdmin.value || !ready.value) return;
@@ -60,16 +99,27 @@ async function editWhitelist(action: "add" | "remove", player: string) {
 }
 
 async function refresh() {
-  const d = await (await fetch("/api/status")).json();
-  running.value = d.state !== "offline";
-  const wasReady = ready.value;
-  ready.value = d.state === "ready";
-  status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
-  if (ready.value && !wasReady) loadWhitelist();
-  if (!ready.value) whitelist.value = [];
+  if (!authed.value) return;
+  try {
+    const res = await fetch("/api/status");
+    if (res.status === 204 || !res.ok) return;
+    const d = await res.json();
+    if (!d.state) return;
+
+    known.value = true;
+    running.value = d.state !== "offline";
+    const wasReady = ready.value;
+    ready.value = d.state === "ready";
+    status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+    if (ready.value && !wasReady) loadWhitelist();
+    if (!ready.value) whitelist.value = [];
+  } catch {
+    
+  }
 }
 
 async function start() {
+  if (!known.value || running.value) return;
   running.value = true;
   status.value = "STARTET...";
   msg.value = "";
@@ -79,17 +129,7 @@ async function start() {
       body: JSON.stringify({ pin: pin.value }),
     })
   ).json();
-  if (d.error) {
-    msg.value = d.error;
-    pin.value = "";
-    hasPin.value = false;
-    isAdmin.value = false;
-    localStorage.removeItem("mc_pin");
-  } else {
-    hasPin.value = true;
-    isAdmin.value = !!d.admin;
-    localStorage.setItem("mc_pin", pin.value);
-  }
+  if (d.error) msg.value = d.error;
   refresh();
 }
 
@@ -110,8 +150,9 @@ async function forceStop() {
 }
 
 onMounted(() => {
-  checkAdmin();
-  refresh();
+  if (!applyHashPin() && pin.value) {
+    login(pin.value);
+  }
   timer = setInterval(refresh, 4000);
   window.addEventListener("hashchange", applyHashPin);
 });
@@ -122,14 +163,28 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <form @submit.prevent="start">
+  <form v-if="!authed" @submit.prevent="login(pin)">
+    <input
+      ref="pinInput"
+      v-model="pin"
+      type="password"
+      inputmode="numeric"
+      maxlength="6"
+      placeholder="PIN"
+      :disabled="checking"
+      autofocus
+      required
+    />
+    <p v-if="msg">{{ msg }}</p>
+  </form>
+
+  <form v-else @submit.prevent="start">
     <div class="box" :class="{ on: running }">{{ status }}</div>
-    <input v-if="!hasPin" v-model="pin" type="password" inputmode="numeric" placeholder="PIN" required />
-    <button :disabled="running">START</button>
+    <button :disabled="!known || running">START</button>
 
     <template v-if="isAdmin">
       <hr />
-      <button type="button" class="danger" :disabled="!running || stopping" @click="forceStop">
+      <button type="button" class="danger" :disabled="!known || !running || stopping" @click="forceStop">
         FORCE STOP
       </button>
 
@@ -146,6 +201,11 @@ onUnmounted(() => {
     </template>
 
     <p v-if="msg">{{ msg }}</p>
+
+    <div class="meta">
+      <span>{{ isAdmin ? "ADMIN" : "" }}</span>
+      <button type="button" class="link" @click="logout">LOGOUT</button>
+    </div>
   </form>
 </template>
 
@@ -229,6 +289,22 @@ input {
   border-left: 2px solid #000;
   background: #fff;
   color: #000;
+}
+.meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
+}
+.link {
+  width: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #000;
+  text-decoration: underline;
+  font-size: 0.75rem;
 }
 p {
   font-weight: 400;
