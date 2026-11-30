@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 
 export function useServer() {
@@ -11,11 +11,22 @@ export function useServer() {
   const stopping = ref(false);
   const msg = ref("");
   const whitelist = ref<string[]>([]);
+  const whitelistLoaded = ref(false);
+
+  const initializing = computed(() => {
+    if (!known.value) return true;
+    if (isAdmin.value && ready.value && !whitelistLoaded.value) return true;
+    return false;
+  });
 
   async function loadWhitelist() {
     if (!isAdmin.value || !ready.value) return;
-    const res = await fetch("/api/whitelist", { headers: { "X-Pin": pin.value } });
-    if (res.ok) whitelist.value = (await res.json()).whitelist || [];
+    try {
+      const res = await fetch("/api/whitelist", { headers: { "X-Pin": pin.value } });
+      if (res.ok) whitelist.value = (await res.json()).whitelist || [];
+    } finally {
+      whitelistLoaded.value = true;
+    }
   }
 
   async function editWhitelist(action: "add" | "remove", player: string): Promise<boolean> {
@@ -49,8 +60,14 @@ export function useServer() {
       ready.value = d.state === "ready";
       status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
 
-      if (ready.value && !wasReady) await loadWhitelist();
-      if (!ready.value) whitelist.value = [];
+      if (ready.value && !wasReady) {
+        whitelistLoaded.value = false;
+        await loadWhitelist();
+      }
+      if (!ready.value) {
+        whitelist.value = [];
+        whitelistLoaded.value = false;
+      }
     } catch {
       // Netzwerkfehler beim Polling ignorieren
     }
@@ -94,6 +111,7 @@ export function useServer() {
     stopping.value = false;
     status.value = "...";
     whitelist.value = [];
+    whitelistLoaded.value = false;
     msg.value = "";
   }
 
@@ -103,6 +121,7 @@ export function useServer() {
     running,
     ready,
     stopping,
+    initializing,
     msg,
     whitelist,
     refresh,

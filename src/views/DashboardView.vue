@@ -12,16 +12,15 @@ const router = useRouter();
 const { isAdmin, logout } = useAuth();
 const {
   status,
-  known,
   running,
   ready,
   stopping,
+  initializing,
   msg,
   whitelist,
   refresh,
   start,
   forceStop,
-  loadWhitelist,
   editWhitelist,
   resetState,
 } = useServer();
@@ -36,9 +35,6 @@ function handleLogout() {
 
 onMounted(async () => {
   await refresh();
-  if (isAdmin.value && ready.value) {
-    await loadWhitelist();
-  }
   timer = setInterval(refresh, 4000);
 });
 
@@ -48,7 +44,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!known" class="loading-wrap">
+  <div v-if="initializing" class="loading-wrap">
     <BaseSpinner />
   </div>
 
