@@ -2,10 +2,11 @@
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
+import BaseInput from "../components/BaseInput.vue";
 
 const router = useRouter();
 const { pin, authed, checking, authError, login, extractHashPin } = useAuth();
-const pinInput = ref<HTMLInputElement | null>(null);
+const pinInput = ref<InstanceType<typeof BaseInput> | null>(null);
 
 async function submitPin(candidate: string) {
   const ok = await login(candidate);
@@ -46,9 +47,10 @@ onUnmounted(() => {
 
 <template>
   <form @submit.prevent="submitPin(pin)">
-    <input
+    <BaseInput
       ref="pinInput"
       v-model="pin"
+      variant="pin"
       type="password"
       inputmode="numeric"
       maxlength="6"
@@ -66,15 +68,6 @@ form {
   width: 280px;
   display: grid;
   gap: 0.75rem;
-}
-input {
-  width: 100%;
-  padding: 0.9rem;
-  border: 2px solid #000;
-  font: inherit;
-  text-align: center;
-  letter-spacing: 0.25em;
-  outline: none;
 }
 p {
   font-weight: 400;

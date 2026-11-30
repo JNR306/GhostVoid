@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import BaseButton from "./BaseButton.vue";
+import BaseInput from "./BaseInput.vue";
 
 defineProps<{
   whitelist: string[];
@@ -23,7 +24,7 @@ function handleAdd() {
 <template>
   <div class="wl-wrap">
     <div class="row">
-      <input
+      <BaseInput
         v-model="newPlayer"
         placeholder="SPIELER"
         maxlength="16"
@@ -49,7 +50,6 @@ function handleAdd() {
   grid-template-columns: 1fr auto;
   gap: 0.5rem;
 }
-input,
 .wl-name {
   width: 100%;
   padding: 0.9rem;
@@ -57,11 +57,6 @@ input,
   font: inherit;
   text-align: center;
   letter-spacing: 0.05em;
-}
-input {
-  outline: none;
-}
-.wl-name {
   display: grid;
   place-items: center;
 }
