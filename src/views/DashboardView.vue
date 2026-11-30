@@ -5,6 +5,7 @@ import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
 import ServerStatus from "../components/ServerStatus.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
+import BaseButton from "../components/BaseButton.vue";
 
 const router = useRouter();
 const { isAdmin, logout } = useAuth();
@@ -49,18 +50,17 @@ onUnmounted(() => {
   <form @submit.prevent="start">
     <ServerStatus :status="status" :running="running" />
 
-    <button :disabled="!known || running">START</button>
+    <BaseButton type="submit" :disabled="!known || running">START</BaseButton>
 
     <template v-if="isAdmin">
       <hr />
-      <button
-        type="button"
-        class="danger"
+      <BaseButton
+        variant="danger"
         :disabled="!known || !running || stopping"
         @click="forceStop"
       >
         FORCE STOP
-      </button>
+      </BaseButton>
 
       <WhitelistManager
         v-if="ready"
@@ -74,7 +74,7 @@ onUnmounted(() => {
 
     <div class="meta">
       <span>{{ isAdmin ? "ADMIN" : "" }}</span>
-      <button type="button" class="link" @click="handleLogout">LOGOUT</button>
+      <BaseButton variant="link" @click="handleLogout">LOGOUT</BaseButton>
     </div>
   </form>
 </template>
@@ -84,27 +84,6 @@ form {
   width: 280px;
   display: grid;
   gap: 0.75rem;
-}
-button {
-  width: 100%;
-  padding: 0.9rem;
-  border: 2px solid #000;
-  font: inherit;
-  text-align: center;
-  background: #000;
-  color: #fff;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-}
-button:disabled {
-  background: #e5e5e5;
-  border-color: #999;
-  color: #777;
-  cursor: not-allowed;
-}
-.danger {
-  background: #fff;
-  color: #000;
 }
 hr {
   border: none;
@@ -117,15 +96,6 @@ hr {
   align-items: center;
   font-size: 0.75rem;
   margin-top: 0.25rem;
-}
-.link {
-  width: auto;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #000;
-  text-decoration: underline;
-  font-size: 0.75rem;
 }
 p {
   font-weight: 400;

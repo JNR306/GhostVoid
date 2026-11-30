@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import BaseButton from "./BaseButton.vue";
 
 defineProps<{
   whitelist: string[];
@@ -28,12 +29,12 @@ function handleAdd() {
         maxlength="16"
         @keydown.enter.prevent="handleAdd"
       />
-      <button type="button" @click="handleAdd">+</button>
+      <BaseButton compact @click="handleAdd">+</BaseButton>
     </div>
 
-    <div v-for="p in whitelist" :key="p" class="wl-item">
-      <span>{{ p }}</span>
-      <button type="button" class="del" @click="emit('remove', p)">×</button>
+    <div v-for="p in whitelist" :key="p" class="row">
+      <div class="wl-name">{{ p }}</div>
+      <BaseButton variant="danger" compact @click="emit('remove', p)">×</BaseButton>
     </div>
   </div>
 </template>
@@ -49,40 +50,20 @@ function handleAdd() {
   gap: 0.5rem;
 }
 input,
-button {
+.wl-name {
   width: 100%;
   padding: 0.9rem;
   border: 2px solid #000;
   font: inherit;
   text-align: center;
+  letter-spacing: 0.05em;
 }
 input {
-  letter-spacing: 0.05em;
   outline: none;
 }
-button {
-  background: #000;
-  color: #fff;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-}
-.row button {
-  padding: 0.9rem 0;
-}
-.wl-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border: 2px solid #000;
-  padding-left: 0.75rem;
+.wl-name {
   font-size: 0.85rem;
-}
-.del {
-  width: 40px;
-  padding: 0.55rem 0;
-  border: none;
-  border-left: 2px solid #000;
-  background: #fff;
-  color: #000;
+  display: grid;
+  place-items: center;
 }
 </style>
