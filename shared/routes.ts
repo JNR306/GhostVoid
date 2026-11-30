@@ -1,0 +1,105 @@
+import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import {
+  AuthFailSchema,
+  AuthSuccessSchema,
+  ErrorSchema,
+  OkResponseSchema,
+  PinBodySchema,
+  PinHeaderSchema,
+  StartResponseSchema,
+  StatusResponseSchema,
+  StopResponseSchema,
+  WhitelistEditBodySchema,
+  WhitelistResponseSchema,
+} from "./schemas";
+
+export const authRoute = createRoute({
+  method: "post",
+  path: "/auth",
+  tags: ["Auth"],
+  summary: "PIN prüfen & Rolle ermitteln",
+  request: { body: { content: { "application/json": { schema: PinBodySchema } } } },
+  responses: {
+    200: { description: "PIN gültig", content: { "application/json": { schema: AuthSuccessSchema } } },
+    401: { description: "Falsche PIN", content: { "application/json": { schema: AuthFailSchema } } },
+  },
+});
+
+export const statusRoute = createRoute({
+  method: "get",
+  path: "/status",
+  tags: ["Server"],
+  summary: "Aktuellen Server-Status abfragen (User & Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Server-Status", content: { "application/json": { schema: StatusResponseSchema } } },
+    204: { description: "Hetzner API vorübergehend nicht erreichbar" },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const startRoute = createRoute({
+  method: "post",
+  path: "/start",
+  tags: ["Server"],
+  summary: "Cloud-Server erstellen & Minecraft starten",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Server wird gestartet", content: { "application/json": { schema: StartResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Hetzner API Fehler", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const stopRoute = createRoute({
+  method: "post",
+  path: "/stop",
+  tags: ["Admin"],
+  summary: "Server speichern, stoppen & Instanz löschen (Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Server gestoppt", content: { "application/json": { schema: StopResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const getWhitelistRoute = createRoute({
+  method: "get",
+  path: "/whitelist",
+  tags: ["Admin"],
+  summary: "Aktuelle Whitelist laden (Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Whitelist-Spieler", content: { "application/json": { schema: WhitelistResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Server offline", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Admin-Hook Fehler", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const postWhitelistRoute = createRoute({
+  method: "post",
+  path: "/whitelist",
+  tags: ["Admin"],
+  summary: "Spieler zur Whitelist hinzufügen oder entfernen (Admin)",
+  request: {
+    headers: PinHeaderSchema,
+    body: { content: { "application/json": { schema: WhitelistEditBodySchema } } },
+  },
+  responses: {
+    200: { description: "Whitelist aktualisiert", content: { "application/json": { schema: OkResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Server offline", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Admin-Hook Fehler", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+const contractApp = new OpenAPIHono()
+  .openapi(authRoute, (() => {}) as any)
+  .openapi(statusRoute, (() => {}) as any)
+  .openapi(startRoute, (() => {}) as any)
+  .openapi(stopRoute, (() => {}) as any)
+  .openapi(getWhitelistRoute, (() => {}) as any)
+  .openapi(postWhitelistRoute, (() => {}) as any);
+
+export type AppType = typeof contractApp;

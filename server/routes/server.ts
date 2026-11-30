@@ -1,55 +1,8 @@
-import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import { MC_DEFAULTS } from "../config";
 import { buildCloudInit, type McEnv } from "../cloud-init";
 import { getServer, hcloud, isPortOpen } from "../hetzner";
-import {
-  ErrorSchema,
-  PinHeaderSchema,
-  StartResponseSchema,
-  StatusResponseSchema,
-  StopResponseSchema,
-} from "../../shared/schemas";
-
-const statusRoute = createRoute({
-  method: "get",
-  path: "/status",
-  tags: ["Server"],
-  summary: "Aktuellen Server-Status abfragen (User & Admin)",
-  request: { headers: PinHeaderSchema },
-  responses: {
-    200: {
-      description: "Server-Status (offline, starting, ready)",
-      content: { "application/json": { schema: StatusResponseSchema } },
-    },
-    204: { description: "Hetzner API vorübergehend nicht erreichbar" },
-    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
-  },
-});
-
-const startRoute = createRoute({
-  method: "post",
-  path: "/start",
-  tags: ["Server"],
-  summary: "Cloud-Server erstellen & Minecraft starten (User & Admin)",
-  request: { headers: PinHeaderSchema },
-  responses: {
-    200: { description: "Server wird gestartet", content: { "application/json": { schema: StartResponseSchema } } },
-    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
-    502: { description: "Hetzner API Fehler", content: { "application/json": { schema: ErrorSchema } } },
-  },
-});
-
-const stopRoute = createRoute({
-  method: "post",
-  path: "/stop",
-  tags: ["Admin"],
-  summary: "Server speichern, stoppen & Instanz löschen (Admin)",
-  request: { headers: PinHeaderSchema },
-  responses: {
-    200: { description: "Server gestoppt", content: { "application/json": { schema: StopResponseSchema } } },
-    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
-  },
-});
+import { startRoute, statusRoute, stopRoute } from "../../shared/routes";
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .openapi(statusRoute, async (c) => {

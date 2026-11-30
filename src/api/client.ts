@@ -1,5 +1,5 @@
 import { hc } from "hono/client";
-import type { AppType } from "../../server/index";
+import type { AppType } from "../../shared/routes";
 
 export const api = hc<AppType>("/api", {
   headers: (): Record<string, string> => {

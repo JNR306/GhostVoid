@@ -1,20 +1,6 @@
-import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import type { McEnv } from "../cloud-init";
-import { AuthFailSchema, AuthSuccessSchema, PinBodySchema } from "../../shared/schemas";
-
-const authRoute = createRoute({
-  method: "post",
-  path: "/",
-  tags: ["Auth"],
-  summary: "PIN prüfen & Rolle ermitteln",
-  request: {
-    body: { content: { "application/json": { schema: PinBodySchema } } },
-  },
-  responses: {
-    200: { description: "PIN gültig", content: { "application/json": { schema: AuthSuccessSchema } } },
-    401: { description: "Falsche PIN", content: { "application/json": { schema: AuthFailSchema } } },
-  },
-});
+import { authRoute } from "../../shared/routes";
 
 export const authApp = new OpenAPIHono<{ Bindings: McEnv }>().openapi(authRoute, (c) => {
   const { pin } = c.req.valid("json");
