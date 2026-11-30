@@ -55,8 +55,13 @@ withDefaults(
 }
 
 .btn--compact {
-  padding: 0.9rem 0;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1;
+  padding: 0;
   letter-spacing: 0;
+  display: grid;
+  place-items: center;
 }
 
 .btn--link {

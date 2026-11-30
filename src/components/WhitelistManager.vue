@@ -46,7 +46,7 @@ function handleAdd() {
 }
 .row {
   display: grid;
-  grid-template-columns: 1fr 48px;
+  grid-template-columns: 1fr auto;
   gap: 0.5rem;
 }
 input,
@@ -62,7 +62,6 @@ input {
   outline: none;
 }
 .wl-name {
-  font-size: 0.85rem;
   display: grid;
   place-items: center;
 }
