@@ -6,6 +6,7 @@ import { useServer } from "../composables/useServer";
 import ServerStatus from "../components/ServerStatus.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseSpinner from "../components/BaseSpinner.vue";
 
 const router = useRouter();
 const { isAdmin, logout } = useAuth();
@@ -47,16 +48,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <form @submit.prevent="start">
+  <div v-if="!known" class="loading-wrap">
+    <BaseSpinner />
+  </div>
+
+  <form v-else @submit.prevent="start">
     <ServerStatus :status="status" :running="running" />
 
-    <BaseButton type="submit" :disabled="!known || running">START</BaseButton>
+    <BaseButton type="submit" :disabled="running">START</BaseButton>
 
     <template v-if="isAdmin">
       <hr />
       <BaseButton
         variant="danger"
-        :disabled="!known || !running || stopping"
+        :disabled="!running || stopping"
         @click="forceStop"
       >
         FORCE STOP
@@ -80,6 +85,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.loading-wrap {
+  display: grid;
+  place-items: center;
+}
 form {
   width: 280px;
   display: grid;
