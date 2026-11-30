@@ -1,0 +1,115 @@
+import { ref } from "vue";
+import { useAuth } from "./useAuth";
+
+export function useServer() {
+  const { pin, authed, isAdmin } = useAuth();
+
+  const status = ref("...");
+  const known = ref(false);
+  const running = ref(false);
+  const ready = ref(false);
+  const stopping = ref(false);
+  const msg = ref("");
+  const whitelist = ref<string[]>([]);
+
+  async function loadWhitelist() {
+    if (!isAdmin.value || !ready.value) return;
+    const res = await fetch("/api/whitelist", { headers: { "X-Pin": pin.value } });
+    if (res.ok) whitelist.value = (await res.json()).whitelist || [];
+  }
+
+  async function editWhitelist(action: "add" | "remove", player: string): Promise<boolean> {
+    const name = player.trim();
+    if (!name) return false;
+    msg.value = "";
+    const res = await fetch("/api/whitelist", {
+      method: "POST",
+      headers: { "X-Pin": pin.value, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, player: name }),
+    });
+    if (res.ok) {
+      await loadWhitelist();
+      return true;
+    }
+    msg.value = "Whitelist-Fehler";
+    return false;
+  }
+
+  async function refresh() {
+    if (!authed.value) return;
+    try {
+      const res = await fetch("/api/status");
+      if (res.status === 204 || !res.ok) return;
+      const d = await res.json();
+      if (!d.state) return;
+
+      known.value = true;
+      running.value = d.state !== "offline";
+      const wasReady = ready.value;
+      ready.value = d.state === "ready";
+      status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+
+      if (ready.value && !wasReady) await loadWhitelist();
+      if (!ready.value) whitelist.value = [];
+    } catch {
+      // Netzwerkfehler beim Polling ignorieren
+    }
+  }
+
+  async function start() {
+    if (!known.value || running.value) return;
+    running.value = true;
+    status.value = "STARTET...";
+    msg.value = "";
+    const d = await (
+      await fetch("/api/start", {
+        method: "POST",
+        body: JSON.stringify({ pin: pin.value }),
+      })
+    ).json();
+    if (d.error) msg.value = d.error;
+    await refresh();
+  }
+
+  async function forceStop() {
+    if (!confirm("Server jetzt sauber speichern und beenden?")) return;
+    stopping.value = true;
+    status.value = "STOPPT...";
+    msg.value = "";
+    const d = await (
+      await fetch("/api/stop", {
+        method: "POST",
+        body: JSON.stringify({ pin: pin.value }),
+      })
+    ).json();
+    if (d.error) msg.value = d.error;
+    stopping.value = false;
+    await refresh();
+  }
+
+  function resetState() {
+    known.value = false;
+    running.value = false;
+    ready.value = false;
+    stopping.value = false;
+    status.value = "...";
+    whitelist.value = [];
+    msg.value = "";
+  }
+
+  return {
+    status,
+    known,
+    running,
+    ready,
+    stopping,
+    msg,
+    whitelist,
+    refresh,
+    start,
+    forceStop,
+    loadWhitelist,
+    editWhitelist,
+    resetState,
+  };
+}
