@@ -19,6 +19,7 @@ export interface McEnv {
   MC_MEMORY?: string;
   SERVER_TYPE?: string;
   LOCATION?: string;
+  ENABLE_DOCS?: string;
 }
 
 const indent = (text: string) =>

@@ -1,4 +1,5 @@
 import { ref, computed } from "vue";
+import { api } from "../api/client";
 
 const pin = ref(localStorage.getItem("mc_pin") || "");
 const authed = ref(false);
@@ -13,25 +14,24 @@ export function useAuth() {
     if (!candidate || checking.value) return false;
     checking.value = true;
     authError.value = "";
+
     try {
-      const res = await fetch("/api/auth", {
-        method: "POST",
-        body: JSON.stringify({ pin: candidate }),
-      });
+      const res = await api.auth.$post({ json: { pin: candidate } });
       if (!res.ok) {
-        pin.value = "";
-        authed.value = false;
-        isAdmin.value = false;
-        localStorage.removeItem("mc_pin");
+        logout();
         authError.value = "Falsche PIN";
         return false;
       }
-      const d = await res.json();
+
+      const data = await res.json();
       pin.value = candidate;
       authed.value = true;
-      isAdmin.value = !!d.admin;
+      isAdmin.value = data.admin;
       localStorage.setItem("mc_pin", candidate);
       return true;
+    } catch {
+      authError.value = "Netzwerkfehler";
+      return false;
     } finally {
       checking.value = false;
     }
@@ -53,15 +53,5 @@ export function useAuth() {
     return h;
   }
 
-  return {
-    pin,
-    authed,
-    isAdmin,
-    checking,
-    authError,
-    hasStoredPin,
-    login,
-    logout,
-    extractHashPin,
-  };
+  return { pin, authed, isAdmin, checking, authError, hasStoredPin, login, logout, extractHashPin };
 }

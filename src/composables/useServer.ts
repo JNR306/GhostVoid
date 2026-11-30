@@ -1,8 +1,9 @@
 import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
+import { api, parseError } from "../api/client";
 
 export function useServer() {
-  const { pin, authed, isAdmin } = useAuth();
+  const { authed, isAdmin } = useAuth();
 
   const status = ref("...");
   const known = ref(false);
@@ -13,17 +14,18 @@ export function useServer() {
   const whitelist = ref<string[]>([]);
   const whitelistLoaded = ref(false);
 
-  const initializing = computed(() => {
-    if (!known.value) return true;
-    if (isAdmin.value && ready.value && !whitelistLoaded.value) return true;
-    return false;
-  });
+  const initializing = computed(
+    () => !known.value || (isAdmin.value && ready.value && !whitelistLoaded.value)
+  );
 
   async function loadWhitelist() {
     if (!isAdmin.value || !ready.value) return;
     try {
-      const res = await fetch("/api/whitelist", { headers: { "X-Pin": pin.value } });
-      if (res.ok) whitelist.value = (await res.json()).whitelist || [];
+      const res = await api.whitelist.$get({ header: {} });
+      if (res.ok) {
+        const data = await res.json();
+        whitelist.value = data.whitelist;
+      }
     } finally {
       whitelistLoaded.value = true;
     }
@@ -33,38 +35,34 @@ export function useServer() {
     const name = player.trim();
     if (!name) return false;
     msg.value = "";
-    const res = await fetch("/api/whitelist", {
-      method: "POST",
-      headers: { "X-Pin": pin.value, "Content-Type": "application/json" },
-      body: JSON.stringify({ action, player: name }),
-    });
-    if (res.ok) {
-      await loadWhitelist();
-      return true;
+
+    const res = await api.whitelist.$post({ header: {}, json: { action, player: name } });
+    if (!res.ok) {
+      msg.value = await parseError(res, "Whitelist-Fehler");
+      return false;
     }
-    msg.value = "Whitelist-Fehler";
-    return false;
+
+    await loadWhitelist();
+    return true;
   }
 
   async function refresh() {
     if (!authed.value) return;
     try {
-      const res = await fetch("/api/status");
-      if (res.status === 204 || !res.ok) return;
-      const d = await res.json();
-      if (!d.state) return;
+      const res = await api.status.$get({ header: {} });
+      if (!res.ok || res.status === 204) return;
 
+      const data = await res.json();
       known.value = true;
-      running.value = d.state !== "offline";
+      running.value = data.state !== "offline";
       const wasReady = ready.value;
-      ready.value = d.state === "ready";
-      status.value = ready.value ? "BEREIT" : d.state === "starting" ? "STARTET..." : "OFFLINE";
+      ready.value = data.state === "ready";
+      status.value = ready.value ? "BEREIT" : data.state === "starting" ? "STARTET..." : "OFFLINE";
 
       if (ready.value && !wasReady) {
         whitelistLoaded.value = false;
         await loadWhitelist();
-      }
-      if (!ready.value) {
+      } else if (!ready.value) {
         whitelist.value = [];
         whitelistLoaded.value = false;
       }
@@ -78,13 +76,9 @@ export function useServer() {
     running.value = true;
     status.value = "STARTET...";
     msg.value = "";
-    const d = await (
-      await fetch("/api/start", {
-        method: "POST",
-        body: JSON.stringify({ pin: pin.value }),
-      })
-    ).json();
-    if (d.error) msg.value = d.error;
+
+    const res = await api.start.$post({ header: {} });
+    if (!res.ok) msg.value = await parseError(res);
     await refresh();
   }
 
@@ -93,13 +87,9 @@ export function useServer() {
     stopping.value = true;
     status.value = "STOPPT...";
     msg.value = "";
-    const d = await (
-      await fetch("/api/stop", {
-        method: "POST",
-        body: JSON.stringify({ pin: pin.value }),
-      })
-    ).json();
-    if (d.error) msg.value = d.error;
+
+    const res = await api.stop.$post({ header: {} });
+    if (!res.ok) msg.value = await parseError(res);
     stopping.value = false;
     await refresh();
   }
@@ -116,19 +106,7 @@ export function useServer() {
   }
 
   return {
-    status,
-    known,
-    running,
-    ready,
-    stopping,
-    initializing,
-    msg,
-    whitelist,
-    refresh,
-    start,
-    forceStop,
-    loadWhitelist,
-    editWhitelist,
-    resetState,
+    status, known, running, ready, stopping, initializing, msg, whitelist,
+    refresh, start, forceStop, loadWhitelist, editWhitelist, resetState,
   };
 }
