@@ -1,4 +1,4 @@
-import { MC_CONFIG } from "./config";
+import { MC_DEFAULTS } from "./config";
 import updateDnsPy from "./scripts/update-dns.py?raw";
 import destroySelfPy from "./scripts/destroy-self.py?raw";
 import startMcSh from "./scripts/start-mc.sh?raw";
@@ -12,6 +12,13 @@ export interface McEnv {
   CF_ZONE_ID: string;
   CF_RECORD_NAME: string;
   VOLUME_ID: string;
+  SSH_KEYS?: string;
+  MC_OPS?: string;
+  MC_WHITELIST?: string;
+  MC_VERSION?: string;
+  MC_MEMORY?: string;
+  SERVER_TYPE?: string;
+  LOCATION?: string;
 }
 
 const indent = (text: string) =>
@@ -25,12 +32,12 @@ export function buildCloudInit(env: McEnv): string {
     `CF_ZONE_ID="${env.CF_ZONE_ID}"`,
     `CF_RECORD_NAME="${env.CF_RECORD_NAME}"`,
     `VOLUME_ID="${env.VOLUME_ID}"`,
-    `MC_VERSION="${MC_CONFIG.MC_VERSION}"`,
-    `MC_MEMORY="${MC_CONFIG.MC_MEMORY}"`,
-    `MC_OPS="${MC_CONFIG.MC_OPS}"`,
-    `MC_WHITELIST="${MC_CONFIG.MC_WHITELIST}"`,
-    `AUTOSTOP_INIT="${MC_CONFIG.AUTOSTOP_INIT}"`,
-    `AUTOSTOP_EST="${MC_CONFIG.AUTOSTOP_EST}"`,
+    `MC_VERSION="${env.MC_VERSION || MC_DEFAULTS.MC_VERSION}"`,
+    `MC_MEMORY="${env.MC_MEMORY || MC_DEFAULTS.MC_MEMORY}"`,
+    `MC_OPS="${env.MC_OPS || ""}"`,
+    `MC_WHITELIST="${env.MC_WHITELIST || env.MC_OPS || ""}"`,
+    `AUTOSTOP_INIT="${MC_DEFAULTS.AUTOSTOP_INIT}"`,
+    `AUTOSTOP_EST="${MC_DEFAULTS.AUTOSTOP_EST}"`,
   ].join("\n");
 
   return `#cloud-config

@@ -1,5 +1,5 @@
 import { connect } from "cloudflare:sockets";
-import { MC_CONFIG } from "./config";
+import { MC_DEFAULTS } from "./config";
 import { buildCloudInit, type McEnv } from "./cloud-init";
 
 const API = "https://" + "api-hetzner-cloud".replace(/-/g, ".") + "/v1";
@@ -78,11 +78,11 @@ export default {
         const res = await hcloud("/servers", env.HCLOUD_TOKEN, {
           method: "POST",
           body: JSON.stringify({
-            name: MC_CONFIG.SERVER_NAME,
-            server_type: MC_CONFIG.SERVER_TYPE,
-            image: MC_CONFIG.IMAGE,
-            location: MC_CONFIG.LOCATION,
-            ssh_keys: MC_CONFIG.SSH_KEYS,
+            name: MC_DEFAULTS.SERVER_NAME,
+            server_type: env.SERVER_TYPE || MC_DEFAULTS.SERVER_TYPE,
+            image: MC_DEFAULTS.IMAGE,
+            location: env.LOCATION || MC_DEFAULTS.LOCATION,
+            ssh_keys: env.SSH_KEYS ? env.SSH_KEYS.split(",").map((s) => s.trim()) : [],
             volumes: [Number(env.VOLUME_ID)],
             labels: { app: "minecraft" },
             user_data: buildCloudInit(env),
