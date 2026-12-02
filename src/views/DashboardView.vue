@@ -92,7 +92,7 @@ form {
 }
 hr {
   border: none;
-  border-top: 2px solid #000;
+  border-top: 2px solid var(--color-border);
   margin: 0.25rem 0;
 }
 .meta {

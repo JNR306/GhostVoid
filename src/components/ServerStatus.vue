@@ -13,12 +13,14 @@ defineProps<{
 .box {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font: inherit;
   text-align: center;
 }
 .on {
-  background: #000;
-  color: #fff;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-fg);
 }
 </style>

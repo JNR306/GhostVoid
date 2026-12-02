@@ -48,13 +48,13 @@ defineExpose({
 .input {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
   font: inherit;
   text-align: center;
   letter-spacing: 0.05em;
   outline: none;
-  background: #fff;
-  color: #000;
+  background: var(--color-bg);
+  color: var(--color-fg);
 }
 
 .input--pin {
@@ -62,9 +62,9 @@ defineExpose({
 }
 
 .input:disabled {
-  background: #e5e5e5;
-  border-color: #999;
-  color: #777;
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-disabled-fg);
   cursor: not-allowed;
 }
 </style>

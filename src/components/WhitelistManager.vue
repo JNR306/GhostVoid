@@ -53,7 +53,9 @@ function handleAdd() {
 .wl-name {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid #000;
+  border: 2px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font: inherit;
   text-align: center;
   letter-spacing: 0.05em;

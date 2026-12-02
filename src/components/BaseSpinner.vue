@@ -39,7 +39,7 @@ onUnmounted(() => {
 }
 rect {
   fill: none;
-  stroke: #000;
+  stroke: var(--color-fg);
   stroke-width: 2;
   stroke-dasharray: 35 65;
   animation: spin 1s linear infinite;

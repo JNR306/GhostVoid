@@ -8,6 +8,10 @@
   margin: 0;
   padding: 0;
 }
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
 #app {
   min-height: 100dvh;
   display: grid;
