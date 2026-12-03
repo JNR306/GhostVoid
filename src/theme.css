@@ -1,0 +1,18 @@
+:root {
+  --color-bg: #ffffff;
+  --color-fg: #000000;
+  --color-border: #000000;
+
+  --color-primary-bg: #000000;
+  --color-primary-fg: #ffffff;
+
+  --color-secondary-bg: #ffffff;
+  --color-secondary-fg: #000000;
+
+  --color-danger-bg: #ffffff;
+  --color-danger-fg: #000000;
+
+  --color-disabled-bg: #e5e5e5;
+  --color-disabled-border: #999999;
+  --color-disabled-fg: #777777;
+}
