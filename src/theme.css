@@ -1,7 +1,6 @@
 :root {
   --color-bg: #ffffff;
   --color-fg: #000000;
-  --color-border: #000000;
 
   --color-primary-bg: #000000;
   --color-primary-fg: #ffffff;
@@ -13,6 +12,14 @@
   --color-danger-fg: #000000;
 
   --color-disabled-bg: #e5e5e5;
-  --color-disabled-border: #999999;
   --color-disabled-fg: #777777;
+
+  --color-input-border: #000000;
+  --color-primary-border: #000000;
+  --color-secondary-border: #000000;
+  --color-danger-border: #000000;
+  --color-status-border: #000000;
+  --color-whitelist-border: #000000;
+  --color-divider-border: #000000;
+  --color-disabled-border: #999999;
 }

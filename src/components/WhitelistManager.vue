@@ -45,15 +45,17 @@ function handleAdd() {
   display: grid;
   gap: 0.75rem;
 }
+
 .row {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.5rem;
 }
+
 .wl-name {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-whitelist-border);
   background: var(--color-bg);
   color: var(--color-fg);
   font: inherit;

@@ -29,11 +29,29 @@ withDefaults(
 .btn {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-primary-border);
   font: inherit;
   text-align: center;
   letter-spacing: 0.1em;
   cursor: pointer;
+}
+
+.btn--primary {
+  background: var(--color-primary-bg);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary-fg);
+}
+
+.btn--secondary {
+  background: var(--color-secondary-bg);
+  border-color: var(--color-secondary-border);
+  color: var(--color-secondary-fg);
+}
+
+.btn--danger {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-fg);
 }
 
 .btn:disabled {
@@ -41,21 +59,6 @@ withDefaults(
   border-color: var(--color-disabled-border);
   color: var(--color-disabled-fg);
   cursor: not-allowed;
-}
-
-.btn--primary {
-  background: var(--color-primary-bg);
-  color: var(--color-primary-fg);
-}
-
-.btn--secondary {
-  background: var(--color-secondary-bg);
-  color: var(--color-secondary-fg);
-}
-
-.btn--danger {
-  background: var(--color-danger-bg);
-  color: var(--color-danger-fg);
 }
 
 .btn--compact {

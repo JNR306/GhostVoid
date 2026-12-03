@@ -48,7 +48,7 @@ defineExpose({
 .input {
   width: 100%;
   padding: 0.9rem;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-input-border);
   font: inherit;
   text-align: center;
   letter-spacing: 0.05em;

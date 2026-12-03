@@ -85,16 +85,19 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
 }
+
 form {
   width: 280px;
   display: grid;
   gap: 0.75rem;
 }
+
 hr {
   border: none;
-  border-top: 2px solid var(--color-border);
+  border-top: 2px solid var(--color-divider-border);
   margin: 0.25rem 0;
 }
+
 .meta {
   display: flex;
   justify-content: space-between;
@@ -102,6 +105,7 @@ hr {
   font-size: 0.75rem;
   margin-top: 0.25rem;
 }
+
 p {
   font-weight: 400;
   font-size: 0.85rem;
