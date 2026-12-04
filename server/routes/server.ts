@@ -6,6 +6,8 @@ import { startRoute, statusRoute, stopRoute } from "../../shared/routes";
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .openapi(statusRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+
     const { "x-pin": pin } = c.req.valid("header");
     if (!pin || (pin !== c.env.APP_PIN && pin !== c.env.ADMIN_PIN)) {
       return c.json({ error: "Keine Berechtigung" }, 401);
@@ -21,7 +23,46 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     }
 
     const ready = await isPortOpen(ip, 25565);
-    return c.json({ state: (ready ? "ready" : "starting") as "ready" | "starting" }, 200);
+
+    if (!ready) {
+      return c.json({ state: "starting" as const }, 200);
+    }
+
+    if (c.env.CF_RECORD_NAME) {
+      try {
+        const playersRes = await fetch(
+          `http://${c.env.CF_RECORD_NAME}:8080/players`,
+          {
+            headers: { "X-Pin": c.env.ADMIN_PIN },
+            signal: AbortSignal.timeout(4000),
+          },
+        );
+
+        if (playersRes.ok) {
+          const data = (await playersRes.json()) as {
+            playerCount?: number;
+            maxPlayers?: number;
+            players?: string[];
+          };
+
+          if (
+            typeof data.playerCount === "number" &&
+            typeof data.maxPlayers === "number" &&
+            Array.isArray(data.players)
+          ) {
+            return c.json({
+              state: "ready" as const,
+              playerCount: data.playerCount,
+              maxPlayers: data.maxPlayers,
+              players: data.players,
+            }, 200);
+          }
+        }
+      } catch {
+      }
+    }
+
+    return c.json({ state: "ready" as const }, 200);
   })
   .openapi(startRoute, async (c) => {
     const { "x-pin": pin } = c.req.valid("header");

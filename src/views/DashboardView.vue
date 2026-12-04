@@ -18,6 +18,9 @@ const {
   initializing,
   msg,
   whitelist,
+  players,
+  playerCount,
+  maxPlayers,
   refresh,
   start,
   forceStop,
@@ -49,7 +52,14 @@ onUnmounted(() => {
   </div>
 
   <form v-else @submit.prevent="start">
-    <ServerStatus :status="status" :running="running" />
+    <ServerStatus
+      :status="status"
+      :running="running"
+      :ready="ready"
+      :player-count="playerCount"
+      :max-players="maxPlayers"
+      :players="players"
+    />
 
     <BaseButton type="submit" :disabled="running">START</BaseButton>
 

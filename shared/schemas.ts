@@ -23,6 +23,9 @@ export const AuthFailSchema = z.object({
 
 export const StatusResponseSchema = z.object({
   state: z.enum(["offline", "starting", "ready"]).openapi({ example: "ready" }),
+  playerCount: z.number().int().nonnegative().optional(),
+  maxPlayers: z.number().int().positive().optional(),
+  players: z.array(z.string()).optional(),
 });
 
 export const StartResponseSchema = z.object({
