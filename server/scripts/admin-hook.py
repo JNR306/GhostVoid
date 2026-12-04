@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import json
+import os
 import re
 import subprocess
+import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 env = dict(
@@ -11,6 +13,95 @@ env = dict(
 )
 ADMIN_PIN = env.get("ADMIN_PIN", "").strip('"')
 WL_PATH = "/mnt/minecraft/whitelist.json"
+FLOODGATE_CONFIG_PATH = "/mnt/minecraft/plugins/floodgate/config.yml"
+
+JAVA_NAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
+BEDROCK_NAME_RE = re.compile(r"^[a-zA-Z0-9_ .#'-]{3,16}$")
+FLOODGATE_UUID_RE = re.compile(
+    r"^00000000-0000-0000-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+def is_floodgate_uuid(uuid):
+    return bool(FLOODGATE_UUID_RE.fullmatch(str(uuid)))
+
+
+def get_floodgate_prefix():
+    try:
+        for line in open(FLOODGATE_CONFIG_PATH, encoding="utf-8"):
+            if re.match(r"^\s*username-prefix\s*:", line):
+                value = line.split(":", 1)[1].split("#", 1)[0].strip()
+
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1]
+
+                return value
+    except Exception:
+        pass
+
+    return "."
+
+
+def read_whitelist_file():
+    with open(WL_PATH, encoding="utf-8") as file:
+        entries = json.load(file)
+
+    if not isinstance(entries, list):
+        raise RuntimeError("Ungültige whitelist.json")
+
+    return entries
+
+
+def save_whitelist_file(entries):
+    fd, temp_path = tempfile.mkstemp(dir=os.path.dirname(WL_PATH))
+
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(entries, file, indent=2)
+            file.write("\n")
+
+        os.chown(temp_path, 1000, 1000)
+        os.chmod(temp_path, 0o644)
+        os.replace(temp_path, WL_PATH)
+    except Exception:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        raise
+
+
+def get_whitelist_entries():
+    try:
+        entries = read_whitelist_file()
+    except Exception:
+        return []
+
+    prefix = get_floodgate_prefix()
+    whitelist = []
+
+    for player in entries:
+        name = str(player.get("name", ""))
+        uuid = str(player.get("uuid", ""))
+
+        if not name or not uuid:
+            continue
+
+        bedrock = is_floodgate_uuid(uuid)
+
+        if bedrock and prefix and name.startswith(prefix):
+            name = name[len(prefix):]
+
+        whitelist.append({
+            "name": name,
+            "type": "bedrock" if bedrock else "java",
+            "uuid": uuid,
+        })
+
+    return whitelist
+
+
+def normalize_name(name):
+    return name.replace(" ", "_").casefold()
+
 
 class Handler(BaseHTTPRequestHandler):
     def auth(self):
@@ -64,15 +155,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/whitelist":
-            try:
-                players = [
-                    player["name"]
-                    for player in json.load(open(WL_PATH))
-                ]
-            except Exception:
-                players = []
-
-            self.send_json(200, {"whitelist": players})
+            self.send_json(200, {"whitelist": get_whitelist_entries()})
             return
 
         if self.path == "/players":
@@ -98,26 +181,135 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/whitelist":
-            length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(length) or "{}")
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length) or b"{}")
+            except Exception:
+                self.send_json(400, {"error": "Ungültige Eingabe"})
+                return
 
-            action, player = data.get("action"), data.get("player", "")
+            action = data.get("action")
+            player = data.get("player", "")
+            player_type = data.get("type", "java")
 
-            if action in ("add", "remove") and re.match(
-                r"^[a-zA-Z0-9_]{3,16}$", player
-            ):
-                subprocess.run(
+            if not isinstance(player, str):
+                self.send_json(400, {"error": "Ungültiger Spielername"})
+                return
+
+            player = player.strip()
+
+            if action not in ("add", "remove") or player_type not in ("java", "bedrock"):
+                self.send_json(400, {"error": "Ungültige Aktion oder Plattform"})
+                return
+
+            if player_type == "bedrock" and action == "remove":
+                if not is_floodgate_uuid(player):
+                    self.send_json(400, {"error": "Ungültige Floodgate-UUID"})
+                    return
+
+                try:
+                    entries = read_whitelist_file()
+                    remaining = [
+                        entry for entry in entries
+                        if str(entry.get("uuid", "")).lower() != player.lower()
+                    ]
+
+                    if len(remaining) != len(entries):
+                        save_whitelist_file(remaining)
+
+                    result = subprocess.run(
+                        ["docker", "exec", "mc-server", "rcon-cli", "whitelist", "reload"],
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                    )
+
+                    if result.returncode != 0:
+                        raise RuntimeError(
+                            result.stderr.strip() or "Whitelist konnte nicht neu geladen werden"
+                        )
+
+                except Exception as error:
+                    self.send_json(503, {"error": str(error)})
+                    return
+
+                self.send_json(200, {"ok": True})
+                return
+
+            if player_type == "java":
+                valid = bool(JAVA_NAME_RE.fullmatch(player))
+                command = "whitelist"
+            else:
+                valid = bool(
+                    BEDROCK_NAME_RE.fullmatch(player)
+                    or is_floodgate_uuid(player)
+                )
+                command = "fwhitelist"
+
+            if not valid:
+                self.send_json(400, {"error": "Ungültiger Spielername"})
+                return
+
+            command_player = player
+            if " " in player:
+                command_player = f'"{player}"'
+
+            try:
+                result = subprocess.run(
                     [
                         "docker", "exec", "mc-server",
-                        "rcon-cli", "whitelist", action, player
+                        "rcon-cli", command, action, command_player
                     ],
-                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
                 )
-                self.send_response(200)
-            else:
-                self.send_response(400)
+            except subprocess.TimeoutExpired:
+                self.send_json(503, {"error": "Minecraft hat nicht rechtzeitig geantwortet"})
+                return
+            except Exception:
+                self.send_json(503, {"error": "Whitelist-Befehl konnte nicht ausgeführt werden"})
+                return
 
-            self.end_headers()
+            if result.returncode != 0:
+                self.send_json(400, {
+                    "error": result.stderr.strip() or "Whitelist-Befehl fehlgeschlagen"
+                })
+                return
+
+            try:
+                whitelist = get_whitelist_entries()
+                name = normalize_name(player)
+
+                found = any(
+                    entry["type"] == player_type
+                    and (
+                        entry["uuid"].lower() == player.lower()
+                        if is_floodgate_uuid(player)
+                        else normalize_name(entry["name"]) == name
+                    )
+                    for entry in whitelist
+                )
+
+                if action == "add" and not found:
+                    self.send_json(400, {
+                        "error": result.stdout.strip()
+                        or "Spieler wurde nicht zur Whitelist hinzugefügt"
+                    })
+                    return
+
+                if action == "remove" and found:
+                    self.send_json(400, {
+                        "error": result.stdout.strip()
+                        or "Spieler ist weiterhin auf der Whitelist"
+                    })
+                    return
+
+            except Exception:
+                self.send_json(503, {"error": "Whitelist konnte nicht überprüft werden"})
+                return
+
+            self.send_json(200, {"ok": True})
             return
 
         self.send_response(404)

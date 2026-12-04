@@ -19,7 +19,9 @@ export const whitelistApp = new OpenAPIHono<{ Bindings: McEnv }>()
     });
     if (!res.ok) return c.json({ error: "Whitelist-Fehler" }, 502);
 
-    const data = (await res.json()) as { whitelist?: string[] };
+    const data = (await res.json()) as {
+      whitelist?: { name: string; type: "java" | "bedrock"; uuid: string }[];
+    };
     return c.json({ whitelist: data.whitelist || [] }, 200);
   })
   .openapi(postWhitelistRoute, async (c) => {
@@ -36,9 +38,12 @@ export const whitelistApp = new OpenAPIHono<{ Bindings: McEnv }>()
       method: "POST",
       headers: { "X-Pin": c.env.ADMIN_PIN, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) return c.json({ error: "Whitelist-Fehler" }, 502);
+    if (!res.ok) {
+      const error = await res.json().catch(() => null) as { error?: string } | null;
+      return c.json({ error: error?.error || "Whitelist-Fehler" }, 502);
+    }
 
     return c.json({ ok: true as const }, 200);
   });

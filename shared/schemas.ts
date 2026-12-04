@@ -38,13 +38,25 @@ export const StopResponseSchema = z.object({
   graceful: z.boolean().optional().openapi({ example: true }),
 });
 
+export const WhitelistEntrySchema = z.object({
+  name: z.string(),
+  type: z.enum(["java", "bedrock"]),
+  uuid: z.string(),
+});
+
 export const WhitelistResponseSchema = z.object({
-  whitelist: z.array(z.string()).openapi({ example: ["Steve", "Alex"] }),
+  whitelist: z.array(WhitelistEntrySchema).openapi({
+    example: [
+      { name: "Steve", type: "java", uuid: "8667ba71-b85a-4004-af54-457a9734eed7" },
+      { name: "Tim203", type: "bedrock", uuid: "00000000-0000-0000-0009-01f64f65c7c3" },
+    ],
+  }),
 });
 
 export const WhitelistEditBodySchema = z.object({
   action: z.enum(["add", "remove"]).openapi({ example: "add" }),
-  player: z.string().trim().min(1).max(16).openapi({ example: "Steve" }),
+  player: z.string().trim().min(1).max(36).openapi({ example: "Steve" }),
+  type: z.enum(["java", "bedrock"]).default("java").openapi({ example: "java" }),
 });
 
 export const OkResponseSchema = z.object({

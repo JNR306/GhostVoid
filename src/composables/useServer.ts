@@ -2,6 +2,14 @@ import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { api, parseError } from "../api/client";
 
+type WhitelistEntry = {
+  name: string;
+  type: "java" | "bedrock";
+  uuid: string;
+};
+
+const BEDROCK_EVENT_PREFIX = "bedrock:";
+
 export function useServer() {
   const { authed, isAdmin } = useAuth();
 
@@ -12,7 +20,7 @@ export function useServer() {
   const stopping = ref(false);
   const msg = ref("");
 
-  const whitelist = ref<string[]>([]);
+  const whitelist = ref<WhitelistEntry[]>([]);
   const whitelistLoaded = ref(false);
 
   const players = ref<string[] | null>(null);
@@ -40,13 +48,18 @@ export function useServer() {
     action: "add" | "remove",
     player: string
   ): Promise<boolean> {
-    const name = player.trim();
+    const isBedrock = player.startsWith(BEDROCK_EVENT_PREFIX);
+    const type = isBedrock ? "bedrock" : "java";
+    const name = (
+      isBedrock ? player.slice(BEDROCK_EVENT_PREFIX.length) : player
+    ).trim();
+
     if (!name) return false;
     msg.value = "";
 
     const res = await api.whitelist.$post({
       header: {},
-      json: { action, player: name },
+      json: { action, player: name, type },
     });
 
     if (!res.ok) {
