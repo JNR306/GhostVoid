@@ -1,10 +1,193 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { MC_DEFAULTS } from "../config";
+import {
+  MC_DEFAULTS,
+  MC_SERVER_PROFILES,
+  MC_SERVER_TYPE_ORDER,
+  type McServerType,
+} from "../config";
 import { buildCloudInit, type McEnv } from "../cloud-init";
 import { getServer, hcloud, isPortOpen } from "../hetzner";
-import { startRoute, statusRoute, stopRoute } from "../../shared/routes";
+import {
+  serverTypesRoute,
+  startRoute,
+  statusRoute,
+  stopRoute,
+} from "../../shared/routes";
+
+type HetznerServerTypeResponse = {
+  server_types?: {
+    name?: string;
+    locations?: {
+      name?: string;
+      available?: boolean;
+    }[];
+  }[];
+};
+
+type HetznerLocationPrice = {
+  location?: string;
+  price_hourly?: {
+    gross?: string;
+  };
+};
+
+type HetznerPricingResponse = {
+  pricing?: {
+    currency?: string;
+    server_types?: {
+      name?: string;
+      prices?: HetznerLocationPrice[];
+    }[];
+    primary_ips?: {
+      type?: string;
+      prices?: HetznerLocationPrice[];
+    }[];
+  };
+};
+
+type ServerTypePricing = {
+  currency: string | null;
+  price24h: Partial<Record<McServerType, number>>;
+};
+
+async function getServerTypeAvailability(
+  token: string,
+  location: string,
+): Promise<Record<McServerType, boolean> | null> {
+  try {
+    const res = await hcloud("/server_types?per_page=50", token, {
+      method: "GET",
+    });
+
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as HetznerServerTypeResponse;
+    if (!Array.isArray(data.server_types)) return null;
+
+    const availability = {} as Record<McServerType, boolean>;
+
+    for (const type of MC_SERVER_TYPE_ORDER) {
+      const entry = data.server_types.find((item) => item.name === type);
+
+      availability[type] =
+        entry?.locations?.some(
+          (item) => item.name === location && item.available === true,
+        ) ?? false;
+    }
+
+    return availability;
+  } catch {
+    return null;
+  }
+}
+
+async function getServerTypePricing(
+  token: string,
+  location: string,
+): Promise<ServerTypePricing | null> {
+  try {
+    const res = await hcloud("/pricing", token, {
+      method: "GET",
+    });
+
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as HetznerPricingResponse;
+    const pricing = data.pricing;
+
+    if (!pricing) return null;
+
+    const ipv4HourlyRaw = pricing.primary_ips
+      ?.find((item) => item.type === "ipv4")
+      ?.prices?.find((item) => item.location === location)
+      ?.price_hourly?.gross;
+
+    const ipv4Hourly = Number(ipv4HourlyRaw);
+
+    if (
+      typeof ipv4HourlyRaw !== "string" ||
+      !Number.isFinite(ipv4Hourly) ||
+      ipv4Hourly < 0
+    ) {
+      return null;
+    }
+
+    const price24h: Partial<Record<McServerType, number>> = {};
+
+    for (const type of MC_SERVER_TYPE_ORDER) {
+      const serverHourlyRaw = pricing.server_types
+        ?.find((item) => item.name === type)
+        ?.prices?.find((item) => item.location === location)
+        ?.price_hourly?.gross;
+
+      const serverHourly = Number(serverHourlyRaw);
+
+      if (
+        typeof serverHourlyRaw !== "string" ||
+        !Number.isFinite(serverHourly) ||
+        serverHourly < 0
+      ) {
+        continue;
+      }
+
+      price24h[type] =
+        Math.round((serverHourly + ipv4Hourly) * 24 * 10000) / 10000;
+    }
+
+    return {
+      currency: pricing.currency || null,
+      price24h,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
+  .openapi(serverTypesRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+
+    const { "x-pin": pin } = c.req.valid("header");
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const location = (c.env.LOCATION || MC_DEFAULTS.LOCATION).toLowerCase();
+
+    const [availability, pricing] = await Promise.all([
+      getServerTypeAvailability(c.env.HCLOUD_TOKEN, location),
+      getServerTypePricing(c.env.HCLOUD_TOKEN, location),
+    ]);
+
+    if (!availability) {
+      return c.json(
+        { error: "Hetzner-Verfügbarkeit konnte nicht abgefragt werden" },
+        502,
+      );
+    }
+
+    const serverTypes = MC_SERVER_TYPE_ORDER.map((type) => ({
+      type,
+      ...MC_SERVER_PROFILES[type],
+      available: availability[type],
+      price24h: pricing?.price24h[type] ?? null,
+    }));
+
+    if (pricing) {
+      serverTypes.sort((a, b) => {
+        if (a.price24h === null) return b.price24h === null ? 0 : 1;
+        if (b.price24h === null) return -1;
+        return a.price24h - b.price24h;
+      });
+    }
+
+    return c.json({
+      location,
+      currency: pricing?.currency ?? null,
+      pricingAvailable: pricing !== null,
+      serverTypes,
+    }, 200);
+  })
   .openapi(statusRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 
@@ -67,25 +250,54 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .openapi(startRoute, async (c) => {
     const { "x-pin": pin } = c.req.valid("header");
     const isAdmin = !!pin && pin === c.env.ADMIN_PIN;
+
     if (!isAdmin && pin !== c.env.APP_PIN) {
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
 
-    if (!(await getServer(c.env.HCLOUD_TOKEN))) {
+    const { serverType: requestedServerType } = c.req.valid("json");
+
+    const serverType: McServerType = isAdmin
+      ? requestedServerType || MC_DEFAULTS.SERVER_TYPE
+      : MC_DEFAULTS.SERVER_TYPE;
+
+    const existingServer = await getServer(c.env.HCLOUD_TOKEN);
+
+    if (existingServer === undefined) {
+      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+    }
+
+    if (!existingServer) {
+      const location = (c.env.LOCATION || MC_DEFAULTS.LOCATION).toLowerCase();
+
       const res = await hcloud("/servers", c.env.HCLOUD_TOKEN, {
         method: "POST",
         body: JSON.stringify({
           name: MC_DEFAULTS.SERVER_NAME,
-          server_type: c.env.SERVER_TYPE || MC_DEFAULTS.SERVER_TYPE,
+          server_type: serverType,
           image: MC_DEFAULTS.IMAGE,
-          location: c.env.LOCATION || MC_DEFAULTS.LOCATION,
-          ssh_keys: c.env.SSH_KEYS ? c.env.SSH_KEYS.split(",").map((s) => s.trim()) : [],
+          location,
+          ssh_keys: c.env.SSH_KEYS
+            ? c.env.SSH_KEYS.split(",").map((s) => s.trim())
+            : [],
           volumes: [Number(c.env.VOLUME_ID)],
           labels: { app: "minecraft" },
-          user_data: buildCloudInit(c.env),
+          user_data: buildCloudInit({
+            ...c.env,
+            MC_MEMORY: MC_SERVER_PROFILES[serverType].mcMemory,
+          }),
         }),
       });
-      if (!res.ok) return c.json({ error: await res.text() }, 502);
+
+      if (!res.ok) {
+        if (res.status === 412) {
+          return c.json({
+            error: `${serverType.toUpperCase()} konnte gerade nicht bereitgestellt werden. Bitte einen anderen Servertyp versuchen.`,
+          }, 409);
+        }
+
+        return c.json({ error: await res.text() }, 502);
+      }
     }
 
     return c.json({ ok: true as const, admin: isAdmin }, 200);

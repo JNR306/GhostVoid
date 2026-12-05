@@ -2,6 +2,26 @@ import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { api, parseError } from "../api/client";
 
+type ServerType =
+  | "cx23"
+  | "cax11"
+  | "cx33"
+  | "cax21"
+  | "cx43"
+  | "cpx22"
+  | "cax31"
+  | "cpx32"
+  | "cpx42";
+
+type ServerTypeOption = {
+  type: ServerType;
+  cores: number;
+  memory: number;
+  architecture: "x86" | "arm64";
+  available: boolean;
+  price24h: number | null;
+};
+
 type WhitelistEntry = {
   name: string;
   type: "java" | "bedrock";
@@ -27,9 +47,45 @@ export function useServer() {
   const playerCount = ref<number | null>(null);
   const maxPlayers = ref<number | null>(null);
 
+  const serverTypes = ref<ServerTypeOption[]>([]);
+  const serverTypesLoading = ref(false);
+  const serverTypesError = ref("");
+  const serverTypesCurrency = ref<string | null>(null);
+  const serverTypesPricingAvailable = ref(false);
+
   const initializing = computed(
     () => !known.value || (isAdmin.value && ready.value && !whitelistLoaded.value)
   );
+
+  async function loadServerTypes() {
+    if (!isAdmin.value) return;
+
+    serverTypesLoading.value = true;
+    serverTypesError.value = "";
+    serverTypes.value = [];
+
+    try {
+      const res = await api["server-types"].$get({ header: {} });
+
+      if (!res.ok) {
+        serverTypesError.value = await parseError(
+          res,
+          "Serververfügbarkeit konnte nicht geladen werden",
+        );
+        return;
+      }
+
+      const data = await res.json();
+
+      serverTypesCurrency.value = data.currency;
+      serverTypesPricingAvailable.value = data.pricingAvailable;
+      serverTypes.value = data.serverTypes;
+    } catch {
+      serverTypesError.value = "Serververfügbarkeit konnte nicht abgefragt werden.";
+    } finally {
+      serverTypesLoading.value = false;
+    }
+  }
 
   async function loadWhitelist() {
     if (!isAdmin.value || !ready.value) return;
@@ -114,14 +170,27 @@ export function useServer() {
     }
   }
 
-  async function start() {
+  async function start(serverType: ServerType = "cx23") {
     if (!known.value || running.value) return;
     running.value = true;
     status.value = "STARTET...";
     msg.value = "";
 
-    const res = await api.start.$post({ header: {} });
-    if (!res.ok) msg.value = await parseError(res);
+    const selectedServerType = isAdmin.value ? serverType : "cx23";
+
+    const res = await api.start.$post({
+      header: {},
+      json: { serverType: selectedServerType },
+    });
+
+    if (!res.ok) {
+      msg.value = await parseError(res);
+
+      if (res.status === 409 && isAdmin.value) {
+        await loadServerTypes();
+      }
+    }
+
     await refresh();
   }
 
@@ -150,6 +219,12 @@ export function useServer() {
     playerCount.value = null;
     maxPlayers.value = null;
 
+    serverTypes.value = [];
+    serverTypesLoading.value = false;
+    serverTypesError.value = "";
+    serverTypesCurrency.value = null;
+    serverTypesPricingAvailable.value = false;
+
     msg.value = "";
   }
 
@@ -165,6 +240,12 @@ export function useServer() {
     players,
     playerCount,
     maxPlayers,
+    serverTypes,
+    serverTypesLoading,
+    serverTypesError,
+    serverTypesCurrency,
+    serverTypesPricingAvailable,
+    loadServerTypes,
     refresh,
     start,
     forceStop,

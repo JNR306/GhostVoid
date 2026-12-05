@@ -32,6 +32,38 @@ export const StatusResponseSchema = z.object({
   players: z.array(z.string()).optional(),
 });
 
+export const ServerTypeSchema = z.enum([
+  "cx23",
+  "cax11",
+  "cx33",
+  "cax21",
+  "cx43",
+  "cpx22",
+  "cax31",
+  "cpx32",
+  "cpx42",
+]);
+
+export const StartBodySchema = z.object({
+  serverType: ServerTypeSchema.optional(),
+});
+
+export const ServerTypeOptionSchema = z.object({
+  type: ServerTypeSchema,
+  cores: z.number().int().positive(),
+  memory: z.number().positive(),
+  architecture: z.enum(["x86", "arm64"]),
+  available: z.boolean(),
+  price24h: z.number().nonnegative().nullable(),
+});
+
+export const ServerTypesResponseSchema = z.object({
+  location: z.string(),
+  currency: z.string().nullable(),
+  pricingAvailable: z.boolean(),
+  serverTypes: z.array(ServerTypeOptionSchema),
+});
+
 export const StartResponseSchema = z.object({
   ok: z.literal(true),
   admin: z.boolean().openapi({ example: true }),

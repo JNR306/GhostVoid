@@ -6,6 +6,8 @@ import {
   OkResponseSchema,
   PinBodySchema,
   PinHeaderSchema,
+  ServerTypesResponseSchema,
+  StartBodySchema,
   StartResponseSchema,
   StatusResponseSchema,
   StopResponseSchema,
@@ -39,15 +41,32 @@ export const statusRoute = createRoute({
   },
 });
 
+export const serverTypesRoute = createRoute({
+  method: "get",
+  path: "/server-types",
+  tags: ["Admin"],
+  summary: "Servertypen und aktuelle Verfügbarkeit laden (Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Servertypen und Verfügbarkeit", content: { "application/json": { schema: ServerTypesResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Hetzner API Fehler", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
 export const startRoute = createRoute({
   method: "post",
   path: "/start",
   tags: ["Server"],
   summary: "Cloud-Server erstellen & Minecraft starten",
-  request: { headers: PinHeaderSchema },
+  request: {
+    headers: PinHeaderSchema,
+    body: { content: { "application/json": { schema: StartBodySchema } } },
+  },
   responses: {
     200: { description: "Server wird gestartet", content: { "application/json": { schema: StartResponseSchema } } },
     401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Servertyp aktuell nicht verfügbar", content: { "application/json": { schema: ErrorSchema } } },
     502: { description: "Hetzner API Fehler", content: { "application/json": { schema: ErrorSchema } } },
   },
 });
@@ -98,6 +117,7 @@ export const postWhitelistRoute = createRoute({
 const contractApp = new OpenAPIHono()
   .openapi(authRoute, (() => {}) as any)
   .openapi(statusRoute, (() => {}) as any)
+  .openapi(serverTypesRoute, (() => {}) as any)
   .openapi(startRoute, (() => {}) as any)
   .openapi(stopRoute, (() => {}) as any)
   .openapi(getWhitelistRoute, (() => {}) as any)

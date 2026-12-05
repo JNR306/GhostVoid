@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
 import ServerStatus from "../components/ServerStatus.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
+import ServerTypeSelect from "../components/ServerTypeSelect.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseSpinner from "../components/BaseSpinner.vue";
+
+type ServerType =
+  | "cx23"
+  | "cax11"
+  | "cx33"
+  | "cax21"
+  | "cx43"
+  | "cpx22"
+  | "cax31"
+  | "cpx32"
+  | "cpx42";
 
 const router = useRouter();
 const { isAdmin, logout } = useAuth();
@@ -21,12 +33,19 @@ const {
   players,
   playerCount,
   maxPlayers,
+  serverTypes,
+  serverTypesLoading,
+  serverTypesError,
+  serverTypesCurrency,
+  loadServerTypes,
   refresh,
   start,
   forceStop,
   editWhitelist,
   resetState,
 } = useServer();
+
+const selectedServerType = ref<ServerType>("cx23");
 
 let timer: ReturnType<typeof setInterval>;
 
@@ -36,9 +55,20 @@ function handleLogout() {
   router.replace({ name: "login" });
 }
 
-onMounted(async () => {
-  await refresh();
-  timer = setInterval(refresh, 4000);
+async function handleStart() {
+  await start(selectedServerType.value);
+}
+
+onMounted(() => {
+  void refresh();
+
+  if (isAdmin.value) {
+    void loadServerTypes();
+  }
+
+  timer = setInterval(() => {
+    void refresh();
+  }, 4000);
 });
 
 onUnmounted(() => {
@@ -51,7 +81,7 @@ onUnmounted(() => {
     <BaseSpinner />
   </div>
 
-  <form v-else @submit.prevent="start">
+  <form v-else @submit.prevent="handleStart">
     <ServerStatus
       :status="status"
       :running="running"
@@ -61,7 +91,26 @@ onUnmounted(() => {
       :players="players"
     />
 
-    <BaseButton type="submit" :disabled="running">START</BaseButton>
+    <div v-if="isAdmin" class="start-controls">
+      <ServerTypeSelect
+        v-model="selectedServerType"
+        :options="serverTypes"
+        :currency="serverTypesCurrency"
+        :loading="serverTypesLoading"
+        :disabled="running"
+        @open="loadServerTypes"
+      />
+
+      <BaseButton type="submit" :disabled="running || serverTypesLoading">
+        START
+      </BaseButton>
+    </div>
+
+    <BaseButton v-else type="submit" :disabled="running">
+      START
+    </BaseButton>
+
+    <p v-if="serverTypesError">{{ serverTypesError }}</p>
 
     <template v-if="isAdmin">
       <hr />
@@ -100,6 +149,18 @@ form {
   width: 280px;
   display: grid;
   gap: 0.75rem;
+}
+
+.start-controls {
+  --start-controls-gap: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--start-controls-gap);
+  align-items: stretch;
+}
+
+.start-controls > * {
+  min-width: 0;
 }
 
 hr {
