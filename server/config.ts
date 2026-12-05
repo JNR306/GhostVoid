@@ -72,7 +72,7 @@ export const MC_SERVER_TYPE_ORDER = [
 export const MC_DEFAULTS = {
   SERVER_NAME: "mc-server",
   SERVER_TYPE: "cx23",
-  IMAGE: "ubuntu-24.04",
+  IMAGE: "docker-ce",
   LOCATION: "nbg1",
   MC_VERSION: "26.3",
   MC_MEMORY: "2500M",

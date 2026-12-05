@@ -43,10 +43,6 @@ export function buildCloudInit(env: McEnv): string {
   ].join("\n");
 
   return `#cloud-config
-package_update: true
-packages:
-  - docker.io
-
 write_files:
   - path: /etc/mc-config.env
     permissions: '0600'
