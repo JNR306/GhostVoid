@@ -2,8 +2,73 @@
 set -euo pipefail
 source /etc/mc-config.env
 
+SCRIPT_START_MS=$(date +%s%3N)
+MOUNT_START_MS=$(date +%s%3N)
+
 mkdir -p /mnt/minecraft
 mountpoint -q /mnt/minecraft || mount -o discard,defaults "/dev/disk/by-id/scsi-0HC_Volume_${VOLUME_ID}" /mnt/minecraft
+
+MOUNT_END_MS=$(date +%s%3N)
+
+TIMING_FILE="/mnt/minecraft/.ghostvoid-startup.log"
+
+log_event() {
+  printf '[%s] %s\n' "$(date -Is)" "$*" | tee -a "$TIMING_FILE"
+}
+
+log_duration() {
+  local label="$1"
+  local start="$2"
+  local end="$3"
+  local duration=$((end - start))
+
+  log_event "$label: ${duration} ms ($((duration / 1000)).$((duration % 1000 / 100)) s)"
+}
+
+run_timed() {
+  local label="$1"
+  shift
+
+  local start
+  local end
+  local result=0
+
+  start=$(date +%s%3N)
+  log_event "START: $label"
+
+  if "$@"; then
+    result=0
+  else
+    result=$?
+  fi
+
+  end=$(date +%s%3N)
+
+  log_duration "$label" "$start" "$end"
+  log_event "EXIT CODE: $result ($label)"
+
+  return "$result"
+}
+
+log_event "========== NEUER SERVERSTART =========="
+log_event "Script gestartet: $SCRIPT_START_MS"
+
+log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
+log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
+
+log_event "========== BOOT-MESSUNGEN =========="
+
+if command -v cloud-init >/dev/null 2>&1; then
+  log_event "Cloud-Init Modulzeiten:"
+  cloud-init analyze blame 2>&1 | tee -a "$TIMING_FILE" || true
+fi
+
+if command -v systemd-analyze >/dev/null 2>&1; then
+  log_event "Systemstart:"
+  systemd-analyze time 2>&1 | tee -a "$TIMING_FILE" || true
+fi
+
+SETUP_START_MS=$(date +%s%3N)
 
 mkdir -p /mnt/minecraft/plugins/Geyser-Spigot
 
@@ -20,12 +85,22 @@ remote:
 YAML
 fi
 
-chown -R 1000:1000 /mnt/minecraft
-systemctl enable --now docker
+SETUP_END_MS=$(date +%s%3N)
+log_duration "Geyser-Verzeichnis und Konfiguration" "$SETUP_START_MS" "$SETUP_END_MS"
 
-python3 /usr/local/bin/update-dns.py
+run_timed "Rekursives chown" chown -R 1000:1000 /mnt/minecraft
 
-docker run --rm --name mc-server \
+run_timed "Docker-Dienst starten" systemctl enable --now docker
+
+run_timed "DNS aktualisieren" python3 /usr/local/bin/update-dns.py
+
+run_timed "Minecraft Docker Image herunterladen" docker pull itzg/minecraft-server:java25
+
+DOCKER_START_MS=$(date +%s%3N)
+log_event "========== MINECRAFT START =========="
+log_event "Docker-Container wird gestartet"
+
+if docker run --rm --name mc-server \
   -p 25565:25565 \
   -p 19132:19132/tcp \
   -p 19132:19132/udp \
@@ -40,10 +115,33 @@ docker run --rm --name mc-server \
   -e ENABLE_AUTOSTOP=TRUE \
   -e AUTOSTOP_TIMEOUT_INIT="${AUTOSTOP_INIT}" \
   -e AUTOSTOP_TIMEOUT_EST="${AUTOSTOP_EST}" \
-  -e PLUGINS="https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot
-https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
-  itzg/minecraft-server:java25
+  -e PLUGINS="https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
+  itzg/minecraft-server:java25 2>&1 | while IFS= read -r line; do
 
-sync
+    if [[ "$line" == *"Done ("* ]]; then
+      log_event "========== PAPER BEREIT =========="
+    fi
+
+    printf '[%s] MINECRAFT: %s\n' "$(date -Is)" "$line" | tee -a "$TIMING_FILE"
+  done; then
+  DOCKER_STATUS=0
+else
+  DOCKER_STATUS=$?
+fi
+
+DOCKER_END_MS=$(date +%s%3N)
+
+log_duration "Minecraft-Container bis zum Beenden" "$DOCKER_START_MS" "$DOCKER_END_MS"
+
+if [ "$DOCKER_STATUS" -ne 0 ]; then
+  log_event "Minecraft-Container mit Fehler beendet: $DOCKER_STATUS"
+  exit "$DOCKER_STATUS"
+fi
+
+run_timed "Dateisystem synchronisieren" sync
+
+log_event "========== SERVER WIRD BEENDET =========="
+
 umount /mnt/minecraft
+
 python3 /usr/local/bin/destroy-self.py
