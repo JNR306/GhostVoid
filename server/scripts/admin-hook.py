@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -11,8 +12,10 @@ env = dict(
     for line in open("/etc/mc-config.env")
     if "=" in line
 )
+
 ADMIN_PIN = env.get("ADMIN_PIN", "").strip('"')
 WL_PATH = "/mnt/minecraft/whitelist.json"
+VOLUME_PATH = "/mnt/minecraft"
 FLOODGATE_CONFIG_PATH = "/mnt/minecraft/plugins/floodgate/config.yml"
 
 JAVA_NAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
@@ -103,6 +106,23 @@ def normalize_name(name):
     return name.replace(" ", "_").casefold()
 
 
+def get_volume_usage():
+    if not os.path.ismount(VOLUME_PATH):
+        raise RuntimeError("Das persistente Volume ist nicht gemountet")
+
+    usage = shutil.disk_usage(VOLUME_PATH)
+
+    if usage.total <= 0:
+        raise RuntimeError("Ungültige Volume-Größe")
+
+    return {
+        "totalBytes": usage.total,
+        "usedBytes": usage.used,
+        "freeBytes": usage.free,
+        "percentUsed": round(usage.used / usage.total * 100, 1),
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def auth(self):
         if self.headers.get("X-Pin") != ADMIN_PIN:
@@ -164,6 +184,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.send_json(503, {
                     "error": "Spielerliste nicht verfügbar"
+                })
+            return
+
+        if self.path == "/storage":
+            try:
+                self.send_json(200, get_volume_usage())
+            except Exception:
+                self.send_json(503, {
+                    "error": "Volume-Speicherbelegung nicht verfügbar"
                 })
             return
 
@@ -317,5 +346,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
 
 HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

@@ -11,6 +11,7 @@ import {
   StartResponseSchema,
   StatusResponseSchema,
   StopResponseSchema,
+  VolumeStorageResponseSchema,
   WhitelistEditBodySchema,
   WhitelistResponseSchema,
 } from "./schemas";
@@ -51,6 +52,20 @@ export const serverTypesRoute = createRoute({
     200: { description: "Servertypen und Verfügbarkeit", content: { "application/json": { schema: ServerTypesResponseSchema } } },
     401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
     502: { description: "Hetzner API Fehler", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const volumeStorageRoute = createRoute({
+  method: "get",
+  path: "/volume-storage",
+  tags: ["Admin"],
+  summary: "Belegung des gemounteten Volumes abfragen (Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Volume-Speicherbelegung", content: { "application/json": { schema: VolumeStorageResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Server offline oder noch nicht bereit", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Volume-Speicherbelegung konnte nicht abgefragt werden", content: { "application/json": { schema: ErrorSchema } } },
   },
 });
 
@@ -118,6 +133,7 @@ const contractApp = new OpenAPIHono()
   .openapi(authRoute, (() => {}) as any)
   .openapi(statusRoute, (() => {}) as any)
   .openapi(serverTypesRoute, (() => {}) as any)
+  .openapi(volumeStorageRoute, (() => {}) as any)
   .openapi(startRoute, (() => {}) as any)
   .openapi(stopRoute, (() => {}) as any)
   .openapi(getWhitelistRoute, (() => {}) as any)

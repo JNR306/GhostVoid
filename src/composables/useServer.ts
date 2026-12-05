@@ -28,6 +28,15 @@ type WhitelistEntry = {
   uuid: string;
 };
 
+type VolumeStorageData = {
+  totalBytes: number;
+  usedBytes: number;
+  freeBytes: number;
+  percentUsed: number;
+};
+
+const VOLUME_STORAGE_REFRESH_INTERVAL = 30_000;
+
 const BEDROCK_EVENT_PREFIX = "bedrock:";
 
 export function useServer() {
@@ -52,6 +61,13 @@ export function useServer() {
   const serverTypesError = ref("");
   const serverTypesCurrency = ref<string | null>(null);
   const serverTypesPricingAvailable = ref(false);
+
+  const volumeStorage = ref<VolumeStorageData | null>(null);
+  const volumeStorageLoading = ref(false);
+  const volumeStorageError = ref("");
+
+  let lastVolumeStorageLoad = 0;
+  let volumeStorageRequestId = 0;
 
   const initializing = computed(
     () => !known.value || (isAdmin.value && ready.value && !whitelistLoaded.value)
@@ -97,6 +113,48 @@ export function useServer() {
       }
     } finally {
       whitelistLoaded.value = true;
+    }
+  }
+
+  function clearVolumeStorage() {
+    volumeStorageRequestId++;
+    volumeStorage.value = null;
+    volumeStorageLoading.value = false;
+    volumeStorageError.value = "";
+    lastVolumeStorageLoad = 0;
+  }
+
+  async function loadVolumeStorage() {
+    if (!isAdmin.value || !ready.value || volumeStorageLoading.value) return;
+
+    const requestId = ++volumeStorageRequestId;
+
+    volumeStorageLoading.value = true;
+    volumeStorageError.value = "";
+    lastVolumeStorageLoad = Date.now();
+
+    try {
+      const res = await api["volume-storage"].$get({ header: {} });
+
+      if (requestId !== volumeStorageRequestId) return;
+
+      if (!res.ok) {
+        volumeStorageError.value = await parseError(
+          res,
+          "Volume-Speicherbelegung konnte nicht geladen werden",
+        );
+        return;
+      }
+
+      volumeStorage.value = await res.json();
+    } catch {
+      if (requestId === volumeStorageRequestId) {
+        volumeStorageError.value = "Volume-Speicherbelegung konnte nicht abgefragt werden.";
+      }
+    } finally {
+      if (requestId === volumeStorageRequestId) {
+        volumeStorageLoading.value = false;
+      }
     }
   }
 
@@ -153,18 +211,27 @@ export function useServer() {
           typeof data.maxPlayers === "number" ? data.maxPlayers : null;
 
         players.value = Array.isArray(data.players) ? data.players : null;
+
+        if (!wasReady) {
+          whitelistLoaded.value = false;
+          await loadWhitelist();
+        }
+
+        if (
+          isAdmin.value &&
+          Date.now() - lastVolumeStorageLoad >= VOLUME_STORAGE_REFRESH_INTERVAL
+        ) {
+          void loadVolumeStorage();
+        }
       } else {
         playerCount.value = null;
         maxPlayers.value = null;
         players.value = null;
-      }
 
-      if (ready.value && !wasReady) {
-        whitelistLoaded.value = false;
-        await loadWhitelist();
-      } else if (!ready.value) {
         whitelist.value = [];
         whitelistLoaded.value = false;
+
+        clearVolumeStorage();
       }
     } catch {
     }
@@ -225,6 +292,8 @@ export function useServer() {
     serverTypesCurrency.value = null;
     serverTypesPricingAvailable.value = false;
 
+    clearVolumeStorage();
+
     msg.value = "";
   }
 
@@ -245,7 +314,11 @@ export function useServer() {
     serverTypesError,
     serverTypesCurrency,
     serverTypesPricingAvailable,
+    volumeStorage,
+    volumeStorageLoading,
+    volumeStorageError,
     loadServerTypes,
+    loadVolumeStorage,
     refresh,
     start,
     forceStop,

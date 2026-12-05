@@ -7,11 +7,13 @@ import {
 } from "../config";
 import { buildCloudInit, type McEnv } from "../cloud-init";
 import { getServer, hcloud, isPortOpen } from "../hetzner";
+import { VolumeStorageResponseSchema } from "../../shared/schemas";
 import {
   serverTypesRoute,
   startRoute,
   statusRoute,
   stopRoute,
+  volumeStorageRoute,
 } from "../../shared/routes";
 
 type HetznerServerTypeResponse = {
@@ -246,6 +248,79 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     }
 
     return c.json({ state: "ready" as const }, 200);
+  })
+  .openapi(volumeStorageRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const server = await getServer(c.env.HCLOUD_TOKEN);
+
+    if (server === undefined) {
+      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+    }
+
+    if (!server) {
+      return c.json({ error: "Server ist offline" }, 409);
+    }
+
+    const ip = server.public_net?.ipv4?.ip;
+
+    if (server.status !== "running" || !ip) {
+      return c.json({ error: "Server ist noch nicht bereit" }, 409);
+    }
+
+    if (!(await isPortOpen(ip, 25565))) {
+      return c.json({ error: "Server ist noch nicht bereit" }, 409);
+    }
+
+    if (!c.env.CF_RECORD_NAME) {
+      return c.json({ error: "Admin-Hook-Adresse ist nicht konfiguriert" }, 502);
+    }
+
+    try {
+      const storageRes = await fetch(
+        `http://${c.env.CF_RECORD_NAME}:8080/storage`,
+        {
+          headers: { "X-Pin": c.env.ADMIN_PIN },
+          signal: AbortSignal.timeout(4000),
+        },
+      );
+
+      if (!storageRes.ok) {
+        let error = "Volume-Speicherbelegung konnte nicht abgefragt werden";
+
+        try {
+          const data = (await storageRes.json()) as { error?: string };
+          if (data.error) error = data.error;
+        } catch {
+        }
+
+        return c.json({ error }, 502);
+      }
+
+      const parsed = VolumeStorageResponseSchema.safeParse(
+        await storageRes.json(),
+      );
+
+      if (!parsed.success) {
+        return c.json(
+          { error: "Ungültige Antwort zur Volume-Speicherbelegung" },
+          502,
+        );
+      }
+
+      return c.json(parsed.data, 200);
+    } catch {
+      return c.json(
+        { error: "Volume-Speicherbelegung konnte nicht abgefragt werden" },
+        502,
+      );
+    }
   })
   .openapi(startRoute, async (c) => {
     const { "x-pin": pin } = c.req.valid("header");

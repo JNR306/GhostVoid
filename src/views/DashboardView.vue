@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
 import ServerStatus from "../components/ServerStatus.vue";
+import VolumeStorage from "../components/VolumeStorage.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
 import ServerTypeSelect from "../components/ServerTypeSelect.vue";
 import BaseButton from "../components/BaseButton.vue";
@@ -37,6 +38,9 @@ const {
   serverTypesLoading,
   serverTypesError,
   serverTypesCurrency,
+  volumeStorage,
+  volumeStorageLoading,
+  volumeStorageError,
   loadServerTypes,
   refresh,
   start,
@@ -89,6 +93,13 @@ onUnmounted(() => {
       :player-count="playerCount"
       :max-players="maxPlayers"
       :players="players"
+    />
+
+    <VolumeStorage
+      v-if="isAdmin && ready"
+      :storage="volumeStorage"
+      :loading="volumeStorageLoading"
+      :error="volumeStorageError"
     />
 
     <div v-if="isAdmin" class="start-controls">

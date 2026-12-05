@@ -64,6 +64,13 @@ export const ServerTypesResponseSchema = z.object({
   serverTypes: z.array(ServerTypeOptionSchema),
 });
 
+export const VolumeStorageResponseSchema = z.object({
+  totalBytes: z.number().int().positive(),
+  usedBytes: z.number().int().nonnegative(),
+  freeBytes: z.number().int().nonnegative(),
+  percentUsed: z.number().min(0).max(100),
+});
+
 export const StartResponseSchema = z.object({
   ok: z.literal(true),
   admin: z.boolean().openapi({ example: true }),
