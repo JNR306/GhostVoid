@@ -23,7 +23,7 @@ function handleHashPin() {
 }
 
 watch(pin, (val) => {
-  if (!authed.value && val.length === 6) {
+  if (!authed.value && val.length === 10) {
     submitPin(val);
   }
 });
@@ -52,8 +52,8 @@ onUnmounted(() => {
       v-model="pin"
       variant="pin"
       type="password"
-      inputmode="numeric"
-      maxlength="6"
+      inputmode="text"
+      maxlength="10"
       placeholder="PIN"
       :disabled="checking"
       autofocus
