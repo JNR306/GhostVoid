@@ -6,6 +6,8 @@ const authed = ref(false);
 const isAdmin = ref(false);
 const checking = ref(false);
 const authError = ref("");
+const locked = ref(false);
+const serverStartAt = ref<string | null>(null);
 
 export function useAuth() {
   const hasStoredPin = computed(() => !!pin.value);
@@ -17,9 +19,14 @@ export function useAuth() {
 
     try {
       const res = await api.auth.$post({ json: { pin: candidate } });
+
       if (!res.ok) {
-        logout();
-        authError.value = "Falsche PIN";
+        if (res.status === 401) {
+          logout();
+          authError.value = "Falsche PIN";
+        } else {
+          authError.value = "Anmeldung momentan nicht möglich";
+        }
         return false;
       }
 
@@ -27,6 +34,8 @@ export function useAuth() {
       pin.value = candidate;
       authed.value = true;
       isAdmin.value = data.admin;
+      locked.value = data.locked;
+      serverStartAt.value = data.serverStartAt;
       localStorage.setItem("mc_pin", candidate);
       return true;
     } catch {
@@ -43,6 +52,8 @@ export function useAuth() {
     isAdmin.value = false;
     checking.value = false;
     authError.value = "";
+    locked.value = false;
+    serverStartAt.value = null;
     localStorage.removeItem("mc_pin");
   }
 
@@ -53,5 +64,17 @@ export function useAuth() {
     return h;
   }
 
-  return { pin, authed, isAdmin, checking, authError, hasStoredPin, login, logout, extractHashPin };
+  return {
+    pin,
+    authed,
+    isAdmin,
+    checking,
+    authError,
+    locked,
+    serverStartAt,
+    hasStoredPin,
+    login,
+    logout,
+    extractHashPin,
+  };
 }

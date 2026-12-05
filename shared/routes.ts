@@ -22,6 +22,7 @@ export const authRoute = createRoute({
   responses: {
     200: { description: "PIN gültig", content: { "application/json": { schema: AuthSuccessSchema } } },
     401: { description: "Falsche PIN", content: { "application/json": { schema: AuthFailSchema } } },
+    500: { description: "Ungültige SERVER_START_AT-Konfiguration", content: { "application/json": { schema: ErrorSchema } } },
   },
 });
 

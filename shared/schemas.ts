@@ -15,6 +15,10 @@ export const PinHeaderSchema = z.object({
 export const AuthSuccessSchema = z.object({
   valid: z.literal(true),
   admin: z.boolean().openapi({ example: true }),
+  locked: z.boolean().openapi({ example: false }),
+  serverStartAt: z.string().nullable().openapi({
+    example: "2026-12-24T18:00:00+01:00",
+  }),
 });
 
 export const AuthFailSchema = z.object({
