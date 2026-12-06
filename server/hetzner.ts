@@ -5,6 +5,7 @@ const API = "https://" + "api-hetzner-cloud".replace(/-/g, ".") + "/v1";
 export interface HetznerServer {
   id: number;
   status: string;
+  server_type?: { name?: string };
   public_net?: { ipv4?: { ip?: string } };
 }
 

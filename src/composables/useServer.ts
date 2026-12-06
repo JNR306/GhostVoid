@@ -45,6 +45,7 @@ export function useServer() {
   const status = ref("...");
   const known = ref(false);
   const running = ref(false);
+  const activeServerType = ref<ServerType | null>(null);
   const ready = ref(false);
   const stopping = ref(false);
   const msg = ref("");
@@ -194,6 +195,13 @@ export function useServer() {
       const data = await res.json();
       known.value = true;
       running.value = data.state !== "offline";
+
+      if (data.serverType) {
+        activeServerType.value = data.serverType;
+      } else if (data.state === "offline") {
+        activeServerType.value = null;
+      }
+
       const wasReady = ready.value;
       ready.value = data.state === "ready";
 
@@ -276,6 +284,7 @@ export function useServer() {
   function resetState() {
     known.value = false;
     running.value = false;
+    activeServerType.value = null;
     ready.value = false;
     stopping.value = false;
     status.value = "...";
@@ -301,6 +310,7 @@ export function useServer() {
     status,
     known,
     running,
+    activeServerType,
     ready,
     stopping,
     initializing,

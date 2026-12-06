@@ -202,15 +202,27 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     if (server === undefined) return c.body(null, 204);
     if (!server) return c.json({ state: "offline" as const }, 200);
 
+    const serverType = MC_SERVER_TYPE_ORDER.find(
+      (type) => type === server.server_type?.name,
+    );
+
+    const serverTypePayload = serverType ? { serverType } : {};
+
     const ip = server.public_net?.ipv4?.ip;
     if (server.status !== "running" || !ip) {
-      return c.json({ state: "starting" as const }, 200);
+      return c.json({
+        state: "starting" as const,
+        ...serverTypePayload,
+      }, 200);
     }
 
     const ready = await isPortOpen(ip, 25565);
 
     if (!ready) {
-      return c.json({ state: "starting" as const }, 200);
+      return c.json({
+        state: "starting" as const,
+        ...serverTypePayload,
+      }, 200);
     }
 
     if (c.env.CF_RECORD_NAME) {
@@ -237,6 +249,7 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
           ) {
             return c.json({
               state: "ready" as const,
+              ...serverTypePayload,
               playerCount: data.playerCount,
               maxPlayers: data.maxPlayers,
               players: data.players,
@@ -247,7 +260,10 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
       }
     }
 
-    return c.json({ state: "ready" as const }, 200);
+    return c.json({
+      state: "ready" as const,
+      ...serverTypePayload,
+    }, 200);
   })
   .openapi(volumeStorageRoute, async (c) => {
     c.header("Cache-Control", "no-store");

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
@@ -26,6 +26,7 @@ const { isAdmin, logout } = useAuth();
 const {
   status,
   running,
+  activeServerType,
   ready,
   stopping,
   initializing,
@@ -50,6 +51,10 @@ const {
 } = useServer();
 
 const selectedServerType = ref<ServerType>("cx23");
+
+watch(activeServerType, (serverType) => {
+  selectedServerType.value = serverType ?? "cx23";
+});
 
 let timer: ReturnType<typeof setInterval>;
 

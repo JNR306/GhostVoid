@@ -25,13 +25,6 @@ export const AuthFailSchema = z.object({
   valid: z.literal(false),
 });
 
-export const StatusResponseSchema = z.object({
-  state: z.enum(["offline", "starting", "ready"]).openapi({ example: "ready" }),
-  playerCount: z.number().int().nonnegative().optional(),
-  maxPlayers: z.number().int().positive().optional(),
-  players: z.array(z.string()).optional(),
-});
-
 export const ServerTypeSchema = z.enum([
   "cx23",
   "cax11",
@@ -43,6 +36,14 @@ export const ServerTypeSchema = z.enum([
   "cpx32",
   "cpx42",
 ]);
+
+export const StatusResponseSchema = z.object({
+  state: z.enum(["offline", "starting", "ready"]).openapi({ example: "ready" }),
+  serverType: ServerTypeSchema.optional(),
+  playerCount: z.number().int().nonnegative().optional(),
+  maxPlayers: z.number().int().positive().optional(),
+  players: z.array(z.string()).optional(),
+});
 
 export const StartBodySchema = z.object({
   serverType: ServerTypeSchema.optional(),
