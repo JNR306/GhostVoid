@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
@@ -22,7 +22,7 @@ type ServerType =
   | "cpx42";
 
 const router = useRouter();
-const { isAdmin, logout } = useAuth();
+const { isAdmin, logout, pin, login, outageMode, serverStartAt } = useAuth();
 const {
   status,
   running,
@@ -51,6 +51,32 @@ const {
 } = useServer();
 
 const selectedServerType = ref<ServerType>("cx23");
+const now = ref(Date.now());
+
+const startAtDate = computed(() => {
+  if (!serverStartAt.value) return null;
+
+  const date = new Date(serverStartAt.value);
+  return Number.isNaN(date.getTime()) ? null : date;
+});
+
+const startRestrictionActive = computed(
+  () => !!startAtDate.value && startAtDate.value.getTime() > now.value,
+);
+
+const startAtText = computed(() => {
+  if (!startAtDate.value) return "";
+
+  return new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Europe/Berlin",
+  }).format(startAtDate.value).toLocaleUpperCase("de-DE");
+});
+
+const showAdminBanner = computed(
+  () => isAdmin.value && (outageMode.value || startRestrictionActive.value),
+);
 
 watch(activeServerType, (serverType) => {
   selectedServerType.value = serverType ?? "cx23";
@@ -76,7 +102,12 @@ onMounted(() => {
   }
 
   timer = setInterval(() => {
+    now.value = Date.now();
     void refresh();
+
+    if (isAdmin.value && pin.value) {
+      void login(pin.value);
+    }
   }, 4000);
 });
 
@@ -86,11 +117,18 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="initializing" class="loading-wrap">
+  <div v-if="showAdminBanner" class="admin-banner" role="status">
+    <span v-if="outageMode">STÖRUNG AKTIV</span>
+    <span v-if="startRestrictionActive">
+      STARTSPERRE BIS {{ startAtText }}
+    </span>
+  </div>
+
+  <div v-if="initializing" class="loading-wrap" :class="{ 'with-admin-banner': showAdminBanner }">
     <BaseSpinner />
   </div>
 
-  <form v-else @submit.prevent="handleStart">
+  <form v-else :class="{ 'with-admin-banner': showAdminBanner }" @submit.prevent="handleStart">
     <ServerStatus
       :status="status"
       :running="running"
@@ -156,6 +194,29 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.admin-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 2px solid var(--color-divider-border);
+  background: var(--color-background, transparent);
+  font-size: 0.75rem;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.with-admin-banner {
+  margin-top: 5rem;
+}
+
 .loading-wrap {
   display: grid;
   place-items: center;
