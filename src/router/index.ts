@@ -3,6 +3,7 @@ import { useAuth } from "../composables/useAuth";
 import LoginView from "../views/LoginView.vue";
 import DashboardView from "../views/DashboardView.vue";
 import StartWaitingView from "../views/StartWaitingView.vue";
+import OutageView from "../views/OutageView.vue";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -19,6 +20,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: "/outage",
+      name: "outage",
+      component: OutageView,
+      meta: { requiresAuth: true },
+    },
+    {
       path: "/",
       name: "dashboard",
       component: DashboardView,
@@ -32,7 +39,7 @@ const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
-  const { authed, pin, login, extractHashPin, isAdmin, locked } = useAuth();
+  const { authed, pin, login, extractHashPin, isAdmin, locked, outageMode } = useAuth();
 
   const hashPin = extractHashPin();
   if (hashPin) {
@@ -46,9 +53,20 @@ router.beforeEach(async (to) => {
   }
 
   if (authed.value) {
+    const outageRequired = !isAdmin.value && outageMode.value;
     const waitingRequired = !isAdmin.value && locked.value;
 
     if (to.name === "login") {
+      return {
+        name: outageRequired ? "outage" : waitingRequired ? "waiting" : "dashboard",
+      };
+    }
+
+    if (outageRequired) {
+      return to.name === "outage" ? true : { name: "outage" };
+    }
+
+    if (to.name === "outage") {
       return { name: waitingRequired ? "waiting" : "dashboard" };
     }
 

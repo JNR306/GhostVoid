@@ -21,6 +21,7 @@ export interface McEnv {
   LOCATION?: string;
   ENABLE_DOCS?: string;
   SERVER_START_AT?: string;
+  OUTAGE_MODE?: string;
 }
 
 const indent = (text: string) =>

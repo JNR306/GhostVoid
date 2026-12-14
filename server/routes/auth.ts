@@ -19,11 +19,13 @@ export const authApp = new OpenAPIHono<{ Bindings: McEnv }>().openapi(authRoute,
   }
 
   const locked = !isAdmin && releaseTime !== undefined && Date.now() < releaseTime;
+  const outageMode = c.env.OUTAGE_MODE?.trim().toLowerCase() === "true";
 
   return c.json({
     valid: true as const,
     admin: isAdmin,
     locked,
+    outageMode,
     serverStartAt,
   }, 200);
 });

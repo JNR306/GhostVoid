@@ -7,6 +7,7 @@ const isAdmin = ref(false);
 const checking = ref(false);
 const authError = ref("");
 const locked = ref(false);
+const outageMode = ref(false);
 const serverStartAt = ref<string | null>(null);
 
 export function useAuth() {
@@ -34,7 +35,8 @@ export function useAuth() {
       pin.value = candidate;
       authed.value = true;
       isAdmin.value = data.admin;
-      locked.value = data.locked;
+      outageMode.value = data.outageMode;
+      locked.value = data.locked && !data.outageMode;
       serverStartAt.value = data.serverStartAt;
       localStorage.setItem("mc_pin", candidate);
       return true;
@@ -53,6 +55,7 @@ export function useAuth() {
     checking.value = false;
     authError.value = "";
     locked.value = false;
+    outageMode.value = false;
     serverStartAt.value = null;
     localStorage.removeItem("mc_pin");
   }
@@ -71,6 +74,7 @@ export function useAuth() {
     checking,
     authError,
     locked,
+    outageMode,
     serverStartAt,
     hasStoredPin,
     login,
