@@ -196,6 +196,10 @@ export function useServer() {
       known.value = true;
       running.value = data.state !== "offline";
 
+      if (data.state === "offline") {
+        stopping.value = false;
+      }
+
       if (data.serverType) {
         activeServerType.value = data.serverType;
       } else if (data.state === "offline") {
@@ -205,11 +209,13 @@ export function useServer() {
       const wasReady = ready.value;
       ready.value = data.state === "ready";
 
-      status.value = ready.value
-        ? "BEREIT"
-        : data.state === "starting"
-          ? "STARTET..."
-          : "OFFLINE";
+      status.value = stopping.value
+        ? "STOPPT..."
+        : ready.value
+          ? "BEREIT"
+          : data.state === "starting"
+            ? "STARTET..."
+            : "OFFLINE";
 
       if (ready.value) {
         playerCount.value =
@@ -275,10 +281,22 @@ export function useServer() {
     status.value = "STOPPT...";
     msg.value = "";
 
-    const res = await api.stop.$post({ header: {} });
-    if (!res.ok) msg.value = await parseError(res);
-    stopping.value = false;
-    await refresh();
+    try {
+      const res = await api.stop.$post({ header: {} });
+
+      if (!res.ok) {
+        msg.value = await parseError(res);
+        stopping.value = false;
+        await refresh();
+        return;
+      }
+
+      await refresh();
+    } catch {
+      msg.value = "Server konnte nicht gestoppt werden.";
+      stopping.value = false;
+      await refresh();
+    }
   }
 
   function resetState() {
