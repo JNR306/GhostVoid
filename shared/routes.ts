@@ -95,6 +95,7 @@ export const stopRoute = createRoute({
   responses: {
     200: { description: "Server gestoppt", content: { "application/json": { schema: StopResponseSchema } } },
     401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Admin-Hook konnte nicht erreicht werden; Server wurde nicht gelöscht", content: { "application/json": { schema: ErrorSchema } } },
   },
 });
 

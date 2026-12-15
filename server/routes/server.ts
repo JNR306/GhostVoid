@@ -400,25 +400,35 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     }
 
     const server = await getServer(c.env.HCLOUD_TOKEN);
+    if (server === undefined) {
+      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+    }
     if (!server) return c.json({ ok: true as const }, 200);
 
-    let graceful = false;
-    if (server.status === "running" && c.env.CF_RECORD_NAME) {
-      try {
-        const res = await fetch(`http://${c.env.CF_RECORD_NAME}:8080/stop`, {
-          method: "POST",
-          headers: { "X-Pin": c.env.ADMIN_PIN },
-          signal: AbortSignal.timeout(3000),
-        });
-        graceful = res.ok;
-      } catch {
-        graceful = false;
+    if (server.status !== "running" || !c.env.CF_RECORD_NAME) {
+      return c.json({
+        error: "Der Admin-Hook ist nicht erreichbar. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
+      }, 502);
+    }
+
+    try {
+      const res = await fetch(`http://${c.env.CF_RECORD_NAME}:8080/stop`, {
+        method: "POST",
+        headers: { "X-Pin": c.env.ADMIN_PIN },
+        signal: AbortSignal.timeout(3000),
+      });
+
+      if (!res.ok) {
+        const details = await res.text();
+        return c.json({
+          error: details || "Der Admin-Hook konnte den Server nicht stoppen. Der Server wurde nicht gelöscht.",
+        }, 502);
       }
+    } catch {
+      return c.json({
+        error: "Der Admin-Hook konnte nicht erreicht werden. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
+      }, 502);
     }
 
-    if (!graceful) {
-      await hcloud(`/servers/${server.id}`, c.env.HCLOUD_TOKEN, { method: "DELETE" });
-    }
-
-    return c.json({ ok: true as const, graceful }, 200);
+    return c.json({ ok: true as const, graceful: true }, 200);
   });

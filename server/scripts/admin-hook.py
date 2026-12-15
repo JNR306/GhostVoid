@@ -206,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/stop":
             self.send_response(200)
             self.end_headers()
-            subprocess.Popen(["docker", "stop", "mc-server"])
+            subprocess.Popen(["docker", "stop", "--time", "120", "mc-server"])
             return
 
         if self.path == "/whitelist":
