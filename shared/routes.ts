@@ -2,6 +2,8 @@ import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
 import {
   AuthFailSchema,
   AuthSuccessSchema,
+  AutoStopBodySchema,
+  AutoStopResponseSchema,
   ErrorSchema,
   OkResponseSchema,
   PinBodySchema,
@@ -66,6 +68,36 @@ export const volumeStorageRoute = createRoute({
     401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
     409: { description: "Server offline oder noch nicht bereit", content: { "application/json": { schema: ErrorSchema } } },
     502: { description: "Volume-Speicherbelegung konnte nicht abgefragt werden", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const getAutoStopRoute = createRoute({
+  method: "get",
+  path: "/autostop",
+  tags: ["Admin"],
+  summary: "Auto-Stop-Status abfragen (Admin)",
+  request: { headers: PinHeaderSchema },
+  responses: {
+    200: { description: "Auto-Stop-Status", content: { "application/json": { schema: AutoStopResponseSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Admin-Hook nicht erreichbar", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+export const setAutoStopRoute = createRoute({
+  method: "post",
+  path: "/autostop",
+  tags: ["Admin"],
+  summary: "Auto-Stop aktivieren oder deaktivieren (Admin)",
+  request: {
+    headers: PinHeaderSchema,
+    body: { content: { "application/json": { schema: AutoStopBodySchema } } },
+  },
+  responses: {
+    200: { description: "Auto-Stop aktualisiert", content: { "application/json": { schema: AutoStopResponseSchema } } },
+    400: { description: "Ungültige Eingabe", content: { "application/json": { schema: ErrorSchema } } },
+    401: { description: "Keine Berechtigung", content: { "application/json": { schema: ErrorSchema } } },
+    502: { description: "Admin-Hook nicht erreichbar", content: { "application/json": { schema: ErrorSchema } } },
   },
 });
 
@@ -135,6 +167,8 @@ const contractApp = new OpenAPIHono()
   .openapi(statusRoute, (() => {}) as any)
   .openapi(serverTypesRoute, (() => {}) as any)
   .openapi(volumeStorageRoute, (() => {}) as any)
+  .openapi(getAutoStopRoute, (() => {}) as any)
+  .openapi(setAutoStopRoute, (() => {}) as any)
   .openapi(startRoute, (() => {}) as any)
   .openapi(stopRoute, (() => {}) as any)
   .openapi(getWhitelistRoute, (() => {}) as any)

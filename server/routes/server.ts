@@ -7,6 +7,7 @@ import {
 } from "../config";
 import { buildCloudInit, type McEnv } from "../cloud-init";
 import { getServer, hcloud, isPortOpen } from "../hetzner";
+import { autoStopApp } from "./autostop";
 import { VolumeStorageResponseSchema } from "../../shared/schemas";
 import {
   serverTypesRoute,
@@ -146,6 +147,7 @@ async function getServerTypePricing(
 }
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
+  .route("/", autoStopApp)
   .openapi(serverTypesRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 

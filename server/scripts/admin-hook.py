@@ -16,6 +16,7 @@ env = dict(
 ADMIN_PIN = env.get("ADMIN_PIN", "").strip('"')
 WL_PATH = "/mnt/minecraft/whitelist.json"
 VOLUME_PATH = "/mnt/minecraft"
+AUTOSTOP_SKIP_PATH = os.path.join(VOLUME_PATH, ".skip-stop")
 FLOODGATE_CONFIG_PATH = "/mnt/minecraft/plugins/floodgate/config.yml"
 
 JAVA_NAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,16}$")
@@ -196,11 +197,59 @@ class Handler(BaseHTTPRequestHandler):
                 })
             return
 
+        if self.path == "/autostop":
+            if not os.path.ismount(VOLUME_PATH):
+                self.send_json(503, {
+                    "error": "Persistentes Volume ist nicht gemountet"
+                })
+                return
+
+            self.send_json(200, {
+                "skipStop": os.path.exists(AUTOSTOP_SKIP_PATH)
+            })
+            return
+
         self.send_response(404)
         self.end_headers()
 
     def do_POST(self):
         if not self.auth():
+            return
+
+        if self.path == "/autostop":
+            if not os.path.ismount(VOLUME_PATH):
+                self.send_json(503, {
+                    "error": "Persistentes Volume ist nicht gemountet"
+                })
+                return
+
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length) or b"{}")
+            except Exception:
+                self.send_json(400, {"error": "Ungültige Eingabe"})
+                return
+
+            skip_stop = data.get("skipStop")
+
+            if not isinstance(skip_stop, bool):
+                self.send_json(400, {"error": "Ungültiger Auto-Stop-Status"})
+                return
+
+            try:
+                if skip_stop:
+                    with open(AUTOSTOP_SKIP_PATH, "a", encoding="utf-8"):
+                        pass
+                elif os.path.exists(AUTOSTOP_SKIP_PATH):
+                    os.remove(AUTOSTOP_SKIP_PATH)
+
+                self.send_json(200, {
+                    "skipStop": os.path.exists(AUTOSTOP_SKIP_PATH)
+                })
+            except Exception:
+                self.send_json(503, {
+                    "error": "Auto-Stop-Einstellung konnte nicht geändert werden"
+                })
             return
 
         if self.path == "/stop":

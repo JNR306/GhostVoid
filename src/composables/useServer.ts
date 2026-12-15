@@ -36,6 +36,7 @@ type VolumeStorageData = {
 };
 
 const VOLUME_STORAGE_REFRESH_INTERVAL = 30_000;
+const AUTO_STOP_REFRESH_INTERVAL = 10_000;
 
 const BEDROCK_EVENT_PREFIX = "bedrock:";
 
@@ -67,8 +68,13 @@ export function useServer() {
   const volumeStorageLoading = ref(false);
   const volumeStorageError = ref("");
 
+  const skipAutoStop = ref<boolean | null>(null);
+  const autoStopLoading = ref(false);
+  const autoStopError = ref("");
+
   let lastVolumeStorageLoad = 0;
   let volumeStorageRequestId = 0;
+  let lastAutoStopLoad = 0;
 
   const initializing = computed(
     () => !known.value || (isAdmin.value && ready.value && !whitelistLoaded.value)
@@ -159,6 +165,75 @@ export function useServer() {
     }
   }
 
+  async function loadAutoStop() {
+    if (!isAdmin.value || !ready.value || autoStopLoading.value) return;
+
+    const initialLoad = skipAutoStop.value === null;
+
+    if (initialLoad) {
+      autoStopLoading.value = true;
+    }
+
+    autoStopError.value = "";
+    lastAutoStopLoad = Date.now();
+
+    try {
+      const res = await api.autostop.$get({ header: {} });
+
+      if (!res.ok) {
+        autoStopError.value = await parseError(
+          res,
+          "Auto-Stop-Status konnte nicht geladen werden",
+        );
+        return;
+      }
+
+      const data = await res.json();
+      skipAutoStop.value = data.skipStop;
+    } catch {
+      autoStopError.value = "Auto-Stop-Status konnte nicht abgefragt werden.";
+    } finally {
+      if (initialLoad) {
+        autoStopLoading.value = false;
+      }
+    }
+  }
+
+  async function toggleAutoStop() {
+    if (
+      !isAdmin.value ||
+      !ready.value ||
+      autoStopLoading.value ||
+      skipAutoStop.value === null
+    ) return;
+
+    autoStopLoading.value = true;
+    autoStopError.value = "";
+
+    try {
+      const res = await api.autostop.$post({
+        header: {},
+        json: { skipStop: !skipAutoStop.value },
+      });
+
+      if (!res.ok) {
+        autoStopError.value = await parseError(
+          res,
+          "Auto-Stop-Einstellung konnte nicht geändert werden",
+        );
+        return;
+      }
+
+      const data = await res.json();
+      skipAutoStop.value = data.skipStop;
+      lastAutoStopLoad = Date.now();
+    } catch {
+      autoStopError.value = "Auto-Stop-Einstellung konnte nicht geändert werden.";
+    } finally {
+      autoStopLoading.value = false;
+    }
+  }
+
   async function editWhitelist(
     action: "add" | "remove",
     player: string
@@ -236,6 +311,13 @@ export function useServer() {
           Date.now() - lastVolumeStorageLoad >= VOLUME_STORAGE_REFRESH_INTERVAL
         ) {
           void loadVolumeStorage();
+        }
+
+        if (
+          isAdmin.value &&
+          Date.now() - lastAutoStopLoad >= AUTO_STOP_REFRESH_INTERVAL
+        ) {
+          void loadAutoStop();
         }
       } else {
         playerCount.value = null;
@@ -321,6 +403,11 @@ export function useServer() {
 
     clearVolumeStorage();
 
+    skipAutoStop.value = null;
+    autoStopLoading.value = false;
+    autoStopError.value = "";
+    lastAutoStopLoad = 0;
+
     msg.value = "";
   }
 
@@ -345,8 +432,13 @@ export function useServer() {
     volumeStorage,
     volumeStorageLoading,
     volumeStorageError,
+    skipAutoStop,
+    autoStopLoading,
+    autoStopError,
     loadServerTypes,
     loadVolumeStorage,
+    loadAutoStop,
+    toggleAutoStop,
     refresh,
     start,
     forceStop,

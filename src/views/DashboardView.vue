@@ -42,12 +42,16 @@ const {
   volumeStorage,
   volumeStorageLoading,
   volumeStorageError,
+  skipAutoStop,
+  autoStopLoading,
+  autoStopError,
   loadServerTypes,
   refresh,
   start,
   forceStop,
   editWhitelist,
   resetState,
+  toggleAutoStop,
 } = useServer();
 
 const selectedServerType = ref<ServerType>("cx23");
@@ -124,11 +128,19 @@ onUnmounted(() => {
     </span>
   </div>
 
-  <div v-if="initializing" class="loading-wrap" :class="{ 'with-admin-banner': showAdminBanner }">
+  <div
+    v-if="initializing"
+    class="loading-wrap"
+    :class="{ 'with-admin-banner': showAdminBanner }"
+  >
     <BaseSpinner />
   </div>
 
-  <form v-else :class="{ 'with-admin-banner': showAdminBanner }" @submit.prevent="handleStart">
+  <form
+    v-else
+    :class="{ 'with-admin-banner': showAdminBanner }"
+    @submit.prevent="handleStart"
+  >
     <ServerStatus
       :status="status"
       :running="running"
@@ -144,6 +156,26 @@ onUnmounted(() => {
       :loading="volumeStorageLoading"
       :error="volumeStorageError"
     />
+
+    <div v-if="isAdmin && running" class="auto-stop-control">
+      <BaseButton
+        type="button"
+        :disabled="!ready || skipAutoStop === null || autoStopLoading"
+        @click="toggleAutoStop"
+      >
+        {{
+          autoStopLoading
+            ? "BITTE WARTEN..."
+            : skipAutoStop === null
+              ? "STATUS WIRD GELADEN..."
+              : skipAutoStop
+                ? "DAUERBETRIEB DEAKTIVIEREN"
+                : "DAUERBETRIEB AKTIVIEREN"
+        }}
+      </BaseButton>
+
+      <p v-if="autoStopError">{{ autoStopError }}</p>
+    </div>
 
     <div v-if="isAdmin" class="start-controls">
       <ServerTypeSelect
@@ -238,6 +270,12 @@ form {
 
 .start-controls > * {
   min-width: 0;
+}
+
+.auto-stop-control {
+  display: grid;
+  gap: 0.5rem;
+  text-align: center;
 }
 
 hr {

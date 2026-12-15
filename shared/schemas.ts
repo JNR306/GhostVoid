@@ -107,3 +107,11 @@ export const WhitelistEditBodySchema = z.object({
 export const OkResponseSchema = z.object({
   ok: z.literal(true),
 });
+
+export const AutoStopBodySchema = z.object({
+  skipStop: z.boolean(),
+});
+
+export const AutoStopResponseSchema = z.object({
+  skipStop: z.boolean(),
+});
