@@ -212,7 +212,7 @@ export function useServer() {
       status.value = stopping.value
         ? "STOPPT..."
         : ready.value
-          ? "BEREIT"
+          ? "ONLINE"
           : data.state === "starting"
             ? "STARTET..."
             : "OFFLINE";
