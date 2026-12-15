@@ -205,7 +205,7 @@ onUnmounted(() => {
         :disabled="!running || stopping"
         @click="forceStop"
       >
-        FORCE STOP
+        STOPP
       </BaseButton>
 
       <WhitelistManager

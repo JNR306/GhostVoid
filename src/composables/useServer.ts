@@ -358,7 +358,7 @@ export function useServer() {
   }
 
   async function forceStop() {
-    if (!confirm("Server jetzt sauber speichern und beenden?")) return;
+    if (!confirm("Server jetzt beenden?")) return;
     stopping.value = true;
     status.value = "STOPPT...";
     msg.value = "";
