@@ -8,6 +8,8 @@ const router = useRouter();
 const { pin, authed, checking, authError, login, extractHashPin } = useAuth();
 const pinInput = ref<InstanceType<typeof BaseInput> | null>(null);
 
+const isTestingEnvironment = import.meta.env.VITE_APP_ENV === "testing";
+
 async function submitPin(candidate: string) {
   const ok = await login(candidate);
   if (ok) {
@@ -37,6 +39,7 @@ onMounted(() => {
   } else {
     pinInput.value?.focus();
   }
+
   window.addEventListener("hashchange", handleHashPin);
 });
 
@@ -47,6 +50,10 @@ onUnmounted(() => {
 
 <template>
   <form @submit.prevent="submitPin(pin)">
+    <div v-if="isTestingEnvironment" class="environment-label">
+      TESTUMGEBUNG
+    </div>
+
     <BaseInput
       ref="pinInput"
       v-model="pin"
@@ -69,6 +76,16 @@ form {
   display: grid;
   gap: 0.75rem;
 }
+
+.environment-label {
+  color: var(--color-text-secondary);
+  opacity: 0.65;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
 p {
   font-weight: 400;
   font-size: 0.85rem;

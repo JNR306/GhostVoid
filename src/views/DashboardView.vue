@@ -54,6 +54,8 @@ const {
   toggleAutoStop,
 } = useServer();
 
+const isTestingEnvironment = import.meta.env.VITE_APP_ENV === "testing";
+
 const selectedServerType = ref<ServerType>("cx23");
 const now = ref(Date.now());
 
@@ -133,6 +135,9 @@ onUnmounted(() => {
     class="loading-wrap"
     :class="{ 'with-admin-banner': showAdminBanner }"
   >
+    <div v-if="isTestingEnvironment" class="environment-label">
+      TESTUMGEBUNG
+    </div>
     <BaseSpinner />
   </div>
 
@@ -141,6 +146,10 @@ onUnmounted(() => {
     :class="{ 'with-admin-banner': showAdminBanner }"
     @submit.prevent="handleStart"
   >
+    <div v-if="isTestingEnvironment" class="environment-label">
+      TESTUMGEBUNG
+    </div>
+
     <ServerStatus
       :status="status"
       :running="running"
@@ -226,6 +235,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.environment-label {
+  color: var(--color-text-secondary);
+  opacity: 0.65;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
 .admin-banner {
   position: fixed;
   top: 0;
@@ -252,6 +270,7 @@ onUnmounted(() => {
 .loading-wrap {
   display: grid;
   place-items: center;
+  gap: 0.75rem;
 }
 
 form {

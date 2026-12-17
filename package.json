@@ -6,7 +6,9 @@
 	"license": "MIT",
 	"type": "module",
 	"scripts": {
-		"dev": "vite",
+		"dev": "pnpm run dev:testing",
+		"dev:testing": "CLOUDFLARE_ENV=testing VITE_APP_ENV=testing vite",
+		"dev:production": "env -u CLOUDFLARE_ENV vite",
 		"build": "run-p type-check \"build-only {@}\" --",
 		"preview": "pnpm run build && wrangler dev",
 		"build-only": "vite build",
