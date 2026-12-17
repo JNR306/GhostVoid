@@ -5,13 +5,14 @@ import re
 import shutil
 import subprocess
 import tempfile
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-env = dict(
-    line.strip().split("=", 1)
-    for line in open("/etc/mc-config.env")
-    if "=" in line
-)
+with open("/etc/mc-config.env", encoding="utf-8") as file:
+    env = dict(
+        line.strip().split("=", 1)
+        for line in file
+        if "=" in line
+    )
 
 ADMIN_PIN = env.get("ADMIN_PIN", "").strip('"')
 WL_PATH = "/mnt/minecraft/whitelist.json"
@@ -32,14 +33,15 @@ def is_floodgate_uuid(uuid):
 
 def get_floodgate_prefix():
     try:
-        for line in open(FLOODGATE_CONFIG_PATH, encoding="utf-8"):
-            if re.match(r"^\s*username-prefix\s*:", line):
-                value = line.split(":", 1)[1].split("#", 1)[0].strip()
+        with open(FLOODGATE_CONFIG_PATH, encoding="utf-8") as file:
+            for line in file:
+                if re.match(r"^\s*username-prefix\s*:", line):
+                    value = line.split(":", 1)[1].split("#", 1)[0].strip()
 
-                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-                    value = value[1:-1]
+                    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                        value = value[1:-1]
 
-                return value
+                    return value
     except Exception:
         pass
 
@@ -172,6 +174,10 @@ class Handler(BaseHTTPRequestHandler):
         }
 
     def do_GET(self):
+        if self.path == "/health" and self.client_address[0] in ("127.0.0.1", "::1"):
+            self.send_json(200, {"ok": True})
+            return
+
         if not self.auth():
             return
 
@@ -397,4 +403,8 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+class AdminHookServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+
+AdminHookServer(("0.0.0.0", 8080), Handler).serve_forever()

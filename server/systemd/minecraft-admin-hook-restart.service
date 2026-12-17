@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart Minecraft Admin Hook after failed health check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart minecraft-admin-hook.service

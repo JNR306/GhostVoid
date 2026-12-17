@@ -3,6 +3,12 @@ import updateDnsPy from "./scripts/update-dns.py?raw";
 import destroySelfPy from "./scripts/destroy-self.py?raw";
 import startMcSh from "./scripts/start-mc.sh?raw";
 import adminHookPy from "./scripts/admin-hook.py?raw";
+import checkAdminHookPy from "./scripts/check-admin-hook.py?raw";
+
+import adminHookService from "./systemd/minecraft-admin-hook.service?raw";
+import adminHookHealthService from "./systemd/minecraft-admin-hook-health.service?raw";
+import adminHookHealthTimer from "./systemd/minecraft-admin-hook-health.timer?raw";
+import adminHookRestartService from "./systemd/minecraft-admin-hook-restart.service?raw";
 
 export interface McEnv {
   APP_PIN: string;
@@ -60,18 +66,45 @@ ${indent(updateDnsPy)}
     content: |
 ${indent(destroySelfPy)}
 
-  - path: /usr/local/bin/admin-hook.py
-    permissions: '0755'
-    content: |
-${indent(adminHookPy)}
-
   - path: /usr/local/bin/start-mc.sh
     permissions: '0755'
     content: |
 ${indent(startMcSh)}
 
+  - path: /usr/local/bin/admin-hook.py
+    permissions: '0755'
+    content: |
+${indent(adminHookPy)}
+
+  - path: /usr/local/bin/check-admin-hook.py
+    permissions: '0755'
+    content: |
+${indent(checkAdminHookPy)}
+
+  - path: /etc/systemd/system/minecraft-admin-hook.service
+    permissions: '0644'
+    content: |
+${indent(adminHookService)}
+
+  - path: /etc/systemd/system/minecraft-admin-hook-health.service
+    permissions: '0644'
+    content: |
+${indent(adminHookHealthService)}
+
+  - path: /etc/systemd/system/minecraft-admin-hook-health.timer
+    permissions: '0644'
+    content: |
+${indent(adminHookHealthTimer)}
+
+  - path: /etc/systemd/system/minecraft-admin-hook-restart.service
+    permissions: '0644'
+    content: |
+${indent(adminHookRestartService)}
+
 runcmd:
-  - nohup python3 /usr/local/bin/admin-hook.py > /dev/null 2>&1 &
+  - systemctl daemon-reload
+  - systemctl enable --now minecraft-admin-hook.service
+  - systemctl enable --now minecraft-admin-hook-health.timer
   - nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &
 `;
 }

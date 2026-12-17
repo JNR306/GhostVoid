@@ -1,0 +1,7 @@
+[Unit]
+Description=Minecraft Admin Hook Health Check
+OnFailure=minecraft-admin-hook-restart.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/check-admin-hook.py
