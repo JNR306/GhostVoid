@@ -74,7 +74,7 @@ export const MC_DEFAULTS = {
   SERVER_TYPE: "cx23",
   IMAGE: "docker-ce",
   LOCATION: "nbg1",
-  MC_VERSION: "26.3",
+  MC_VERSION: "26.4.1",
   MC_MEMORY: "2500M",
   AUTOSTOP_INIT: 900,
   AUTOSTOP_EST: 600,

@@ -88,6 +88,23 @@ fi
 SETUP_END_MS=$(date +%s%3N)
 log_duration "Geyser-Verzeichnis und Konfiguration" "$SETUP_START_MS" "$SETUP_END_MS"
 
+# Alte Plugin-Versionen beim ersten Start des 26.4-Updates entfernen.
+PLUGIN_REFRESH_MARKER="/mnt/minecraft/.ghostcamp-26.4-plugin-refresh-v1"
+
+if [[ ! -f "$PLUGIN_REFRESH_MARKER" ]]; then
+  log_event "Entferne alte Plugin-JARs für das Minecraft-26.4-Update"
+
+  find /mnt/minecraft/plugins -maxdepth 1 -type f \
+    \( -iname 'Geyser-Spigot.jar' \
+    -o -iname 'floodgate-spigot.jar' \
+    -o -iname 'Chunky*.jar' \
+    -o -iname 'ViaVersion*.jar' \
+    -o -iname 'ViaBackwards*.jar' \) \
+    -print -delete | tee -a "$TIMING_FILE"
+
+  touch "$PLUGIN_REFRESH_MARKER"
+fi
+
 run_timed "Rekursives chown" chown -R 1000:1000 /mnt/minecraft
 
 run_timed "Docker-Dienst starten" systemctl enable --now docker
@@ -108,6 +125,8 @@ if docker run --rm --name mc-server \
   -e EULA=TRUE \
   -e TYPE=PAPER \
   -e VERSION="${MC_VERSION}" \
+  -e PAPER_CHANNEL=experimental \
+  -e PAPER_BUILD=73 \
   -e MEMORY="${MC_MEMORY}" \
   -e OPS="${MC_OPS}" \
   -e ENABLE_WHITELIST=TRUE \
@@ -116,6 +135,7 @@ if docker run --rm --name mc-server \
   -e AUTOSTOP_TIMEOUT_INIT="${AUTOSTOP_INIT}" \
   -e AUTOSTOP_TIMEOUT_EST="${AUTOSTOP_EST}" \
   -e PLUGINS="https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
+  -e HANGAR_PROJECTS="ViaVersion:5.13.2,ViaBackwards:5.13.2,Chunky:1.5.120" \
   itzg/minecraft-server:java25 2>&1 | while IFS= read -r line; do
 
     if [[ "$line" == *"Done ("* ]]; then
