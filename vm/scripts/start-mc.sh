@@ -82,6 +82,7 @@ run_progress_timed() {
   local result_file
   local command_pid
   local command_status=1
+  local end_ms
 
   result_file=$(mktemp /tmp/ghostvoid-startup-result.XXXXXX)
 
@@ -97,7 +98,7 @@ run_progress_timed() {
       log_event "$label: $line"
     done
 
-    command_status=$?
+    command_status=${PIPESTATUS[0]}
     printf '%s\n' "$command_status" > "$result_file"
   ) &
 
@@ -132,7 +133,6 @@ run_progress_timed() {
 
   rm -f "$result_file"
 
-  local end_ms
   end_ms=$(date +%s%3N)
 
   log_duration "$label" "$start_ms" "$end_ms"
@@ -218,7 +218,7 @@ run_progress_timed \
   "Minecraft Docker Image herunterladen" \
   79 \
   94 \
-  65 \
+  20 \
   docker pull itzg/minecraft-server:java25
 
 DOCKER_START_MS=$(date +%s%3N)

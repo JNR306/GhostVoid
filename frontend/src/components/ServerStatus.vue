@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 
 type StartupStep = "preparation" | "setup" | "server";
 
@@ -28,6 +34,23 @@ const progressValue = computed(() =>
   Math.min(100, Math.max(0, props.startupProgress)),
 );
 
+const simulatedProgress = ref(progressValue.value);
+
+const phaseCeilings: Record<StartupStep, number> = {
+  preparation: 57,
+  setup: 65,
+  server: 98,
+};
+
+const phaseRates: Record<StartupStep, number> = {
+  preparation: 0.65,
+  setup: 1.5,
+  server: 0.37,
+};
+
+let progressTimer: ReturnType<typeof setInterval> | undefined;
+let lastAnimationAt = 0;
+
 const progressLabel = computed(() => {
   switch (props.startupStep) {
     case "setup":
@@ -39,9 +62,51 @@ const progressLabel = computed(() => {
   }
 });
 
+const displayedProgress = computed(() =>
+  Math.min(100, Math.max(0, simulatedProgress.value)),
+);
+
 const progressStyle = computed(() => ({
-  "--startup-progress": `${progressValue.value}%`,
+  "--startup-progress": `${displayedProgress.value}%`,
 }));
+
+function animateProgress() {
+  const now = Date.now();
+
+  if (!lastAnimationAt) {
+    lastAnimationAt = now;
+  }
+
+  const elapsed = Math.min((now - lastAnimationAt) / 1000, 0.5);
+  lastAnimationAt = now;
+
+  if (!starting.value) return;
+
+  const reportedProgress = progressValue.value;
+
+  // Catch up smoothly when the VM reports a new milestone.
+  if (simulatedProgress.value < reportedProgress) {
+    simulatedProgress.value = Math.min(
+      reportedProgress,
+      simulatedProgress.value + elapsed * 8,
+    );
+
+    return;
+  }
+
+  // Otherwise, simulate progress up to the next phase boundary.
+  const ceiling = Math.max(
+    reportedProgress,
+    phaseCeilings[props.startupStep],
+  );
+
+  if (simulatedProgress.value < ceiling) {
+    simulatedProgress.value = Math.min(
+      ceiling,
+      simulatedProgress.value + elapsed * phaseRates[props.startupStep],
+    );
+  }
+}
 
 function togglePlayers() {
   if (canExpand.value) {
@@ -49,8 +114,43 @@ function togglePlayers() {
   }
 }
 
+watch(
+  starting,
+  (isStarting) => {
+    simulatedProgress.value = progressValue.value;
+    lastAnimationAt = Date.now();
+
+    if (!isStarting) {
+      simulatedProgress.value = progressValue.value;
+    }
+  },
+  { immediate: true },
+);
+
+watch(progressValue, (value, previous) => {
+  if (!starting.value) {
+    simulatedProgress.value = value;
+    return;
+  }
+
+  // A large decrease indicates a new startup cycle.
+  if (value + 20 < previous) {
+    simulatedProgress.value = value;
+  }
+});
+
 watch(canExpand, (available) => {
   if (!available) expanded.value = false;
+});
+
+onMounted(() => {
+  progressTimer = setInterval(animateProgress, 100);
+});
+
+onBeforeUnmount(() => {
+  if (progressTimer !== undefined) {
+    clearInterval(progressTimer);
+  }
 });
 </script>
 
@@ -65,10 +165,10 @@ watch(canExpand, (available) => {
       v-if="starting"
       class="startup-progress"
       role="progressbar"
-      :aria-valuenow="progressValue"
+      :aria-valuenow="Math.round(displayedProgress)"
       aria-valuemin="0"
       aria-valuemax="100"
-      :aria-valuetext="`${progressLabel}, ${progressValue} %`"
+      :aria-valuetext="`${progressLabel}, ${Math.round(displayedProgress)} %`"
     >
       <span class="startup-progress-fill"></span>
     </span>
@@ -165,7 +265,7 @@ watch(canExpand, (available) => {
   inset: 0 auto 0 0;
   width: var(--startup-progress);
   background: var(--color-primary-bg);
-  transition: width 500ms ease;
+  transition: width 180ms linear;
 }
 
 .status-header {
