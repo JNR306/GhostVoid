@@ -11,6 +11,7 @@
     "enabled": true
   },
   "upload_source_maps": true,
+  "previews": {},
   "env": {
     "testing": {
       "name": "ghostvoid-testing"
