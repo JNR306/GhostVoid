@@ -31,6 +31,8 @@ const {
   stopping,
   initializing,
   msg,
+  startupProgress,
+  startupStep,
   whitelist,
   players,
   playerCount,
@@ -157,6 +159,8 @@ onUnmounted(() => {
       :player-count="playerCount"
       :max-players="maxPlayers"
       :players="players"
+      :startup-progress="startupProgress"
+      :startup-step="startupStep"
     />
 
     <VolumeStorage

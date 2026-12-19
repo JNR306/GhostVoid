@@ -42,6 +42,7 @@ VM_SCRIPTS=(
   "start-mc.sh"
   "update-dns.py"
   "destroy-self.py"
+  "update-startup-progress.py"
 )
 
 for file in "${VM_SCRIPTS[@]}"; do
@@ -58,6 +59,7 @@ done
 chmod 0755 "$RELEASE_DIR/scripts/start-mc.sh"
 chmod 0755 "$RELEASE_DIR/scripts/update-dns.py"
 chmod 0755 "$RELEASE_DIR/scripts/destroy-self.py"
+chmod 0755 "$RELEASE_DIR/scripts/update-startup-progress.py"
 
 echo "Copying systemd services..."
 

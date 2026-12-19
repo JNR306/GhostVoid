@@ -13,6 +13,8 @@ type ServerType =
   | "cpx32"
   | "cpx42";
 
+type StartupStep = "preparation" | "setup" | "server";
+
 type ServerTypeOption = {
   type: ServerType;
   cores: number;
@@ -50,6 +52,9 @@ export function useServer() {
   const ready = ref(false);
   const stopping = ref(false);
   const msg = ref("");
+
+  const startupProgress = ref(0);
+  const startupStep = ref<StartupStep>("preparation");
 
   const whitelist = ref<WhitelistEntry[]>([]);
   const whitelistLoaded = ref(false);
@@ -273,6 +278,22 @@ export function useServer() {
 
       if (data.state === "offline") {
         stopping.value = false;
+        startupProgress.value = 0;
+        startupStep.value = "preparation";
+      } else if (data.state === "starting") {
+        startupProgress.value =
+          typeof data.startupProgress === "number" &&
+          Number.isFinite(data.startupProgress)
+            ? Math.min(99, Math.max(0, data.startupProgress))
+            : 5;
+
+        startupStep.value =
+          data.startupStep === "setup" || data.startupStep === "server"
+            ? data.startupStep
+            : "preparation";
+      } else {
+        startupProgress.value = 100;
+        startupStep.value = "server";
       }
 
       if (data.serverType) {
@@ -337,6 +358,8 @@ export function useServer() {
     if (!known.value || running.value) return;
     running.value = true;
     status.value = "STARTET...";
+    startupProgress.value = 5;
+    startupStep.value = "preparation";
     msg.value = "";
 
     const selectedServerType = isAdmin.value ? serverType : "cx23";
@@ -388,6 +411,10 @@ export function useServer() {
     ready.value = false;
     stopping.value = false;
     status.value = "...";
+
+    startupProgress.value = 0;
+    startupStep.value = "preparation";
+
     whitelist.value = [];
     whitelistLoaded.value = false;
 
@@ -420,6 +447,8 @@ export function useServer() {
     stopping,
     initializing,
     msg,
+    startupProgress,
+    startupStep,
     whitelist,
     players,
     playerCount,

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+type StartupStep = "preparation" | "setup" | "server";
+
 const props = defineProps<{
   status: string;
   running: boolean;
@@ -8,17 +10,38 @@ const props = defineProps<{
   playerCount: number | null;
   maxPlayers: number | null;
   players: string[] | null;
+  startupProgress: number;
+  startupStep: StartupStep;
 }>();
 
 const expanded = ref(false);
 
 const canExpand = computed(
-  () => props.ready && props.players !== null
+  () => props.ready && props.players !== null,
 );
 
 const starting = computed(
-  () => props.running && !props.ready && props.status === "STARTET..."
+  () => props.running && !props.ready && props.status === "STARTET...",
 );
+
+const progressValue = computed(() =>
+  Math.min(100, Math.max(0, props.startupProgress)),
+);
+
+const progressLabel = computed(() => {
+  switch (props.startupStep) {
+    case "setup":
+      return "EINRICHTUNG";
+    case "server":
+      return "SERVERSTART";
+    default:
+      return "VORBEREITUNG";
+  }
+});
+
+const progressStyle = computed(() => ({
+  "--startup-progress": `${progressValue.value}%`,
+}));
 
 function togglePlayers() {
   if (canExpand.value) {
@@ -35,13 +58,20 @@ watch(canExpand, (available) => {
   <div
     class="box"
     :class="{ on: running, starting }"
+    :style="starting ? progressStyle : undefined"
     :aria-busy="starting"
   >
     <span
       v-if="starting"
       class="startup-progress"
-      aria-hidden="true"
-    ></span>
+      role="progressbar"
+      :aria-valuenow="progressValue"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-valuetext="`${progressLabel}, ${progressValue} %`"
+    >
+      <span class="startup-progress-fill"></span>
+    </span>
 
     <button
       class="status-header"
@@ -51,7 +81,17 @@ watch(canExpand, (available) => {
       aria-controls="server-player-list"
       @click="togglePlayers"
     >
-      <span class="status-label">{{ status }}</span>
+      <span class="status-label">
+        {{ starting ? progressLabel : status }}
+      </span>
+
+      <span
+        v-if="starting"
+        class="status-label-filled"
+        aria-hidden="true"
+      >
+        {{ progressLabel }}
+      </span>
 
       <span v-if="ready" class="status-right">
         <span class="player-count">
@@ -115,13 +155,17 @@ watch(canExpand, (available) => {
 
 .startup-progress {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 34%;
-  background: var(--color-primary-bg);
-  opacity: 0.45;
-  animation: startup-progress 1.6s ease-in-out infinite;
+  inset: 0;
+  background: var(--color-disabled-bg);
   pointer-events: none;
-  will-change: transform;
+}
+
+.startup-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--startup-progress);
+  background: var(--color-primary-bg);
+  transition: width 500ms ease;
 }
 
 .status-header {
@@ -154,6 +198,17 @@ watch(canExpand, (available) => {
   justify-self: center;
 }
 
+.status-label-filled {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  color: var(--color-primary-fg);
+  clip-path: inset(0 calc(100% - var(--startup-progress)) 0 0);
+  pointer-events: none;
+}
+
 .status-right {
   grid-column: 3;
   justify-self: end;
@@ -163,23 +218,6 @@ watch(canExpand, (available) => {
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-@keyframes startup-progress {
-  from {
-    transform: translateX(-110%);
-  }
-
-  to {
-    transform: translateX(320%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .startup-progress {
-    animation: none;
-    transform: translateX(0);
-  }
 }
 
 .chevron {
@@ -226,5 +264,11 @@ watch(canExpand, (available) => {
   padding: 0.55rem 0;
   font-size: 0.85rem;
   text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-progress-fill {
+    transition: none;
+  }
 }
 </style>

@@ -7,6 +7,7 @@ export interface HetznerServer {
   status: string;
   server_type?: { name?: string };
   public_net?: { ipv4?: { ip?: string } };
+  labels?: Record<string, string>;
 }
 
 export async function hcloud(path: string, token: string, init?: RequestInit) {
