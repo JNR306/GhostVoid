@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.node.json",
+  "include": [
+    "vm/api/src/**/*.ts",
+    "contracts/vm-api/src/**/*.ts"
+  ],
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.vm.tsbuildinfo",
+    "types": ["node"],
+    "noEmit": true
+  }
+}
