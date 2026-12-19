@@ -54,11 +54,11 @@ let lastAnimationAt = 0;
 const progressLabel = computed(() => {
   switch (props.startupStep) {
     case "setup":
-      return "EINRICHTUNG...";
+      return "EINRICHTUNG";
     case "server":
-      return "SERVERSTART...";
+      return "SERVERSTART";
     default:
-      return "VORBEREITUNG...";
+      return "VORBEREITUNG";
   }
 });
 
@@ -84,7 +84,6 @@ function animateProgress() {
 
   const reportedProgress = progressValue.value;
 
-  // Catch up smoothly when the VM reports a new milestone.
   if (simulatedProgress.value < reportedProgress) {
     simulatedProgress.value = Math.min(
       reportedProgress,
@@ -94,7 +93,6 @@ function animateProgress() {
     return;
   }
 
-  // Otherwise, simulate progress up to the next phase boundary.
   const ceiling = Math.max(
     reportedProgress,
     phaseCeilings[props.startupStep],
@@ -133,7 +131,6 @@ watch(progressValue, (value, previous) => {
     return;
   }
 
-  // A large decrease indicates a new startup cycle.
   if (value + 20 < previous) {
     simulatedProgress.value = value;
   }
@@ -182,7 +179,19 @@ onBeforeUnmount(() => {
       @click="togglePlayers"
     >
       <span class="status-label">
-        {{ starting ? progressLabel : status }}
+        <span class="status-label-content">
+          {{ starting ? progressLabel : status }}
+
+          <span
+            v-if="starting"
+            class="status-ellipsis"
+            aria-hidden="true"
+          >
+            <span class="ellipsis-dot">.</span>
+            <span class="ellipsis-dot">.</span>
+            <span class="ellipsis-dot">.</span>
+          </span>
+        </span>
       </span>
 
       <span
@@ -190,7 +199,15 @@ onBeforeUnmount(() => {
         class="status-label-filled"
         aria-hidden="true"
       >
-        {{ progressLabel }}
+        <span class="status-label-content">
+          {{ progressLabel }}
+
+          <span class="status-ellipsis">
+            <span class="ellipsis-dot">.</span>
+            <span class="ellipsis-dot">.</span>
+            <span class="ellipsis-dot">.</span>
+          </span>
+        </span>
       </span>
 
       <span v-if="ready" class="status-right">
@@ -298,6 +315,35 @@ onBeforeUnmount(() => {
   justify-self: center;
 }
 
+.status-label-content {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.status-ellipsis {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.ellipsis-dot {
+  display: inline-block;
+  width: 0.32em;
+  flex: 0 0 0.32em;
+  text-align: center;
+  opacity: 0.25;
+  animation: ellipsis-pulse 1.2s infinite;
+}
+
+.ellipsis-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.ellipsis-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
 .status-label-filled {
   position: absolute;
   inset: 0;
@@ -366,9 +412,22 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
+@keyframes ellipsis-pulse {
+  0%, 60%, 100% {
+    opacity: 0.25;
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .startup-progress-fill {
+  .startup-progress-fill,
+  .ellipsis-dot {
+    animation: none;
     transition: none;
+    opacity: 1;
   }
 }
 </style>
