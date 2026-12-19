@@ -407,6 +407,11 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     if (!existingServer) {
       const location = (c.env.LOCATION || MC_DEFAULTS.LOCATION).toLowerCase();
 
+      const vmReleaseUrl = new URL(
+        "/_vm/ghostvoid-vm.tar.gz",
+        c.req.url,
+      ).toString();
+
       const res = await hcloud("/servers", c.env.HCLOUD_TOKEN, {
         method: "POST",
         body: JSON.stringify({
@@ -419,10 +424,13 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
             : [],
           volumes: [Number(c.env.VOLUME_ID)],
           labels: { app: "minecraft" },
-          user_data: buildCloudInit({
-            ...c.env,
-            MC_MEMORY: MC_SERVER_PROFILES[serverType].mcMemory,
-          }),
+          user_data: buildCloudInit(
+            {
+              ...c.env,
+              MC_MEMORY: MC_SERVER_PROFILES[serverType].mcMemory,
+            },
+            vmReleaseUrl,
+          ),
         }),
       });
 
@@ -489,7 +497,6 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
           502,
         );
       }
-
     } catch {
       return c.json(
         {

@@ -4,4 +4,4 @@ OnFailure=minecraft-admin-hook-restart.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /usr/local/bin/check-admin-hook.py
+ExecStart=/usr/bin/node -e "fetch('http://127.0.0.1:8080/health').then(async response => { if (!response.ok || (await response.json()).ok !== true) process.exit(1); }).catch(() => process.exit(1))"
