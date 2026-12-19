@@ -1,14 +1,27 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+
 import {
   MC_DEFAULTS,
   MC_SERVER_PROFILES,
   MC_SERVER_TYPE_ORDER,
   type McServerType,
 } from "../config";
+
 import { buildCloudInit, type McEnv } from "../provisioning/cloud-init";
 import { getServer, hcloud, isPortOpen } from "../services/hetzner";
 import { autoStopApp } from "./autostop";
-import { VolumeStorageResponseSchema } from "../../../contracts/dashboard-api/src/schemas";
+
+import {
+  PlayersResponseSchema,
+  StorageResponseSchema,
+} from "../../../contracts/vm-api/src/schemas";
+
+import {
+  getPlayersRoute as vmGetPlayersRoute,
+  getStorageRoute as vmGetStorageRoute,
+  stopRoute as vmStopRoute,
+} from "../../../contracts/vm-api/src/routes";
+
 import {
   serverTypesRoute,
   startRoute,
@@ -16,6 +29,12 @@ import {
   stopRoute,
   volumeStorageRoute,
 } from "../../../contracts/dashboard-api/src/routes";
+
+import {
+  parseVmApiJson,
+  requestVmApi,
+  vmApiErrorMessage,
+} from "../services/vm-api";
 
 type HetznerServerTypeResponse = {
   server_types?: {
@@ -65,6 +84,7 @@ async function getServerTypeAvailability(
     if (!res.ok) return null;
 
     const data = (await res.json()) as HetznerServerTypeResponse;
+
     if (!Array.isArray(data.server_types)) return null;
 
     const availability = {} as Record<McServerType, boolean>;
@@ -148,10 +168,12 @@ async function getServerTypePricing(
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .route("/", autoStopApp)
+
   .openapi(serverTypesRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 
     const { "x-pin": pin } = c.req.valid("header");
+
     if (!pin || pin !== c.env.ADMIN_PIN) {
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
@@ -181,26 +203,33 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
       serverTypes.sort((a, b) => {
         if (a.price24h === null) return b.price24h === null ? 0 : 1;
         if (b.price24h === null) return -1;
+
         return a.price24h - b.price24h;
       });
     }
 
-    return c.json({
-      location,
-      currency: pricing?.currency ?? null,
-      pricingAvailable: pricing !== null,
-      serverTypes,
-    }, 200);
+    return c.json(
+      {
+        location,
+        currency: pricing?.currency ?? null,
+        pricingAvailable: pricing !== null,
+        serverTypes,
+      },
+      200,
+    );
   })
+
   .openapi(statusRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 
     const { "x-pin": pin } = c.req.valid("header");
+
     if (!pin || (pin !== c.env.APP_PIN && pin !== c.env.ADMIN_PIN)) {
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
 
     const server = await getServer(c.env.HCLOUD_TOKEN);
+
     if (server === undefined) return c.body(null, 204);
     if (!server) return c.json({ state: "offline" as const }, 200);
 
@@ -211,62 +240,69 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     const serverTypePayload = serverType ? { serverType } : {};
 
     const ip = server.public_net?.ipv4?.ip;
+
     if (server.status !== "running" || !ip) {
-      return c.json({
-        state: "starting" as const,
-        ...serverTypePayload,
-      }, 200);
+      return c.json(
+        {
+          state: "starting" as const,
+          ...serverTypePayload,
+        },
+        200,
+      );
     }
 
     const ready = await isPortOpen(ip, 25565);
 
     if (!ready) {
-      return c.json({
-        state: "starting" as const,
-        ...serverTypePayload,
-      }, 200);
+      return c.json(
+        {
+          state: "starting" as const,
+          ...serverTypePayload,
+        },
+        200,
+      );
     }
 
     if (c.env.CF_RECORD_NAME) {
       try {
-        const playersRes = await fetch(
-          `http://${c.env.CF_RECORD_NAME}:8080/players`,
-          {
-            headers: { "X-Pin": c.env.ADMIN_PIN },
-            signal: AbortSignal.timeout(4000),
-          },
+        const playersRes = await requestVmApi(
+          c.env,
+          vmGetPlayersRoute.path,
+          { timeoutMs: 4000 },
         );
 
         if (playersRes.ok) {
-          const data = (await playersRes.json()) as {
-            playerCount?: number;
-            maxPlayers?: number;
-            players?: string[];
-          };
+          const players = await parseVmApiJson(
+            playersRes,
+            PlayersResponseSchema,
+          );
 
-          if (
-            typeof data.playerCount === "number" &&
-            typeof data.maxPlayers === "number" &&
-            Array.isArray(data.players)
-          ) {
-            return c.json({
-              state: "ready" as const,
-              ...serverTypePayload,
-              playerCount: data.playerCount,
-              maxPlayers: data.maxPlayers,
-              players: data.players,
-            }, 200);
+          if (players) {
+            return c.json(
+              {
+                state: "ready" as const,
+                ...serverTypePayload,
+                playerCount: players.playerCount,
+                maxPlayers: players.maxPlayers,
+                players: players.players,
+              },
+              200,
+            );
           }
         }
       } catch {
       }
     }
 
-    return c.json({
-      state: "ready" as const,
-      ...serverTypePayload,
-    }, 200);
+    return c.json(
+      {
+        state: "ready" as const,
+        ...serverTypePayload,
+      },
+      200,
+    );
   })
+
   .openapi(volumeStorageRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 
@@ -279,7 +315,10 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     const server = await getServer(c.env.HCLOUD_TOKEN);
 
     if (server === undefined) {
-      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+      return c.json(
+        { error: "Hetzner API vorübergehend nicht erreichbar" },
+        502,
+      );
     }
 
     if (!server) {
@@ -297,49 +336,51 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     }
 
     if (!c.env.CF_RECORD_NAME) {
-      return c.json({ error: "Admin-Hook-Adresse ist nicht konfiguriert" }, 502);
+      return c.json(
+        { error: "Admin-Hook-Adresse ist nicht konfiguriert" },
+        502,
+      );
     }
 
     try {
-      const storageRes = await fetch(
-        `http://${c.env.CF_RECORD_NAME}:8080/storage`,
-        {
-          headers: { "X-Pin": c.env.ADMIN_PIN },
-          signal: AbortSignal.timeout(4000),
-        },
+      const storageRes = await requestVmApi(
+        c.env,
+        vmGetStorageRoute.path,
+        { timeoutMs: 4000 },
       );
 
       if (!storageRes.ok) {
-        let error = "Volume-Speicherbelegung konnte nicht abgefragt werden";
-
-        try {
-          const data = (await storageRes.json()) as { error?: string };
-          if (data.error) error = data.error;
-        } catch {
-        }
+        const error = await vmApiErrorMessage(
+          storageRes,
+          "Volume-Speicherbelegung konnte nicht abgefragt werden",
+        );
 
         return c.json({ error }, 502);
       }
 
-      const parsed = VolumeStorageResponseSchema.safeParse(
-        await storageRes.json(),
+      const parsed = await parseVmApiJson(
+        storageRes,
+        StorageResponseSchema,
       );
 
-      if (!parsed.success) {
+      if (!parsed) {
         return c.json(
           { error: "Ungültige Antwort zur Volume-Speicherbelegung" },
           502,
         );
       }
 
-      return c.json(parsed.data, 200);
+      return c.json(parsed, 200);
     } catch {
       return c.json(
-        { error: "Volume-Speicherbelegung konnte nicht abgefragt werden" },
+        {
+          error: "Volume-Speicherbelegung konnte nicht abgefragt werden",
+        },
         502,
       );
     }
   })
+
   .openapi(startRoute, async (c) => {
     const { "x-pin": pin } = c.req.valid("header");
     const isAdmin = !!pin && pin === c.env.ADMIN_PIN;
@@ -357,7 +398,10 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     const existingServer = await getServer(c.env.HCLOUD_TOKEN);
 
     if (existingServer === undefined) {
-      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+      return c.json(
+        { error: "Hetzner API vorübergehend nicht erreichbar" },
+        502,
+      );
     }
 
     if (!existingServer) {
@@ -384,9 +428,12 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
 
       if (!res.ok) {
         if (res.status === 412) {
-          return c.json({
-            error: `${serverType.toUpperCase()} konnte gerade nicht bereitgestellt werden. Bitte einen anderen Servertyp versuchen.`,
-          }, 409);
+          return c.json(
+            {
+              error: `${serverType.toUpperCase()} konnte gerade nicht bereitgestellt werden. Bitte einen anderen Servertyp versuchen.`,
+            },
+            409,
+          );
         }
 
         return c.json({ error: await res.text() }, 502);
@@ -395,41 +442,62 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
 
     return c.json({ ok: true as const, admin: isAdmin }, 200);
   })
+
   .openapi(stopRoute, async (c) => {
     const { "x-pin": pin } = c.req.valid("header");
+
     if (!pin || pin !== c.env.ADMIN_PIN) {
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
 
     const server = await getServer(c.env.HCLOUD_TOKEN);
+
     if (server === undefined) {
-      return c.json({ error: "Hetzner API vorübergehend nicht erreichbar" }, 502);
+      return c.json(
+        { error: "Hetzner API vorübergehend nicht erreichbar" },
+        502,
+      );
     }
+
     if (!server) return c.json({ ok: true as const }, 200);
 
     if (server.status !== "running" || !c.env.CF_RECORD_NAME) {
-      return c.json({
-        error: "Der Admin-Hook ist nicht erreichbar. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
-      }, 502);
+      return c.json(
+        {
+          error:
+            "Der Admin-Hook ist nicht erreichbar. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
+        },
+        502,
+      );
     }
 
     try {
-      const res = await fetch(`http://${c.env.CF_RECORD_NAME}:8080/stop`, {
+      const res = await requestVmApi(c.env, vmStopRoute.path, {
         method: "POST",
-        headers: { "X-Pin": c.env.ADMIN_PIN },
-        signal: AbortSignal.timeout(3000),
+        timeoutMs: 3000,
       });
 
       if (!res.ok) {
         const details = await res.text();
-        return c.json({
-          error: details || "Der Admin-Hook konnte den Server nicht stoppen. Der Server wurde nicht gelöscht.",
-        }, 502);
+
+        return c.json(
+          {
+            error:
+              details ||
+              "Der Admin-Hook konnte den Server nicht stoppen. Der Server wurde nicht gelöscht.",
+          },
+          502,
+        );
       }
+
     } catch {
-      return c.json({
-        error: "Der Admin-Hook konnte nicht erreicht werden. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
-      }, 502);
+      return c.json(
+        {
+          error:
+            "Der Admin-Hook konnte nicht erreicht werden. Der Server wurde aus Sicherheitsgründen nicht gelöscht.",
+        },
+        502,
+      );
     }
 
     return c.json({ ok: true as const, graceful: true }, 200);
