@@ -69,11 +69,17 @@ ${indent(envFile)}
 runcmd:
   - [apt-get, update]
 
+  - [/usr/local/bin/update-startup-progress.py, "15", "preparation"]
+
   - [apt-get, install, -y, ca-certificates, curl, python3]
+
+  - [/usr/local/bin/update-startup-progress.py, "25", "preparation"]
 
   - [mkdir, -p, /opt/ghostvoid-vm]
 
   - [curl, -fsSL, --retry, "5", --retry-delay, "2", ${yamlReleaseUrl}, -o, /tmp/ghostvoid-vm.tar.gz]
+
+  - [/usr/local/bin/update-startup-progress.py, "42", "preparation"]
 
   - [tar, -tzf, /tmp/ghostvoid-vm.tar.gz]
 
@@ -81,17 +87,19 @@ runcmd:
 
   - [install, -m, "0755", /opt/ghostvoid-vm/scripts/update-startup-progress.py, /usr/local/bin/update-startup-progress.py]
 
-  - [/usr/local/bin/update-startup-progress.py, "22", "preparation"]
+  - [/usr/local/bin/update-startup-progress.py, "50", "preparation"]
 
   - [curl, -fsSL, --retry, "5", --retry-delay, "2", https://deb.nodesource.com/setup_24.x, -o, /tmp/nodesource_setup.sh]
 
+  - [/usr/local/bin/update-startup-progress.py, "54", "preparation"]
+
   - [bash, /tmp/nodesource_setup.sh]
 
-  - [/usr/local/bin/update-startup-progress.py, "40", "setup"]
+  - [/usr/local/bin/update-startup-progress.py, "58", "preparation"]
 
   - [apt-get, install, -y, nodejs]
 
-  - [/usr/local/bin/update-startup-progress.py, "55", "setup"]
+  - [/usr/local/bin/update-startup-progress.py, "62", "setup"]
 
   - [chown, -R, root:root, /opt/ghostvoid-vm]
 
@@ -109,15 +117,17 @@ runcmd:
 
   - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-restart.service, /etc/systemd/system/minecraft-admin-hook-restart.service]
 
-  - [/usr/local/bin/update-startup-progress.py, "75", "setup"]
+  - [/usr/local/bin/update-startup-progress.py, "63", "setup"]
 
   - [systemctl, daemon-reload]
+
+  - [/usr/local/bin/update-startup-progress.py, "64", "server"]
 
   - [systemctl, enable, --now, minecraft-admin-hook.service]
 
   - [systemctl, enable, --now, minecraft-admin-hook-health.timer]
 
-  - [/usr/local/bin/update-startup-progress.py, "86", "server"]
+  - [/usr/local/bin/update-startup-progress.py, "66", "server"]
 
   - [bash, -lc, "nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &"]
 
