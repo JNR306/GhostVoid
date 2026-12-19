@@ -38,9 +38,19 @@ export const ServerTypeSchema = z.enum([
   "cpx42",
 ]);
 
+export const StartupStepSchema = z.enum([
+  "preparation",
+  "setup",
+  "server",
+]);
+
 export const StatusResponseSchema = z.object({
-  state: z.enum(["offline", "starting", "ready"]).openapi({ example: "ready" }),
+  state: z.enum(["offline", "starting", "ready"]).openapi({
+    example: "ready",
+  }),
   serverType: ServerTypeSchema.optional(),
+  startupProgress: z.number().int().min(0).max(100).optional(),
+  startupStep: StartupStepSchema.optional(),
   playerCount: z.number().int().nonnegative().optional(),
   maxPlayers: z.number().int().positive().optional(),
   players: z.array(z.string()).optional(),

@@ -71,12 +71,6 @@ runcmd:
 
   - [apt-get, install, -y, ca-certificates, curl, python3]
 
-  - [curl, -fsSL, --retry, "5", --retry-delay, "2", https://deb.nodesource.com/setup_24.x, -o, /tmp/nodesource_setup.sh]
-
-  - [bash, /tmp/nodesource_setup.sh]
-
-  - [apt-get, install, -y, nodejs]
-
   - [mkdir, -p, /opt/ghostvoid-vm]
 
   - [curl, -fsSL, --retry, "5", --retry-delay, "2", ${yamlReleaseUrl}, -o, /tmp/ghostvoid-vm.tar.gz]
@@ -84,6 +78,20 @@ runcmd:
   - [tar, -tzf, /tmp/ghostvoid-vm.tar.gz]
 
   - [tar, -xzf, /tmp/ghostvoid-vm.tar.gz, -C, /opt/ghostvoid-vm]
+
+  - [install, -m, "0755", /opt/ghostvoid-vm/scripts/update-startup-progress.py, /usr/local/bin/update-startup-progress.py]
+
+  - [/usr/local/bin/update-startup-progress.py, "22", "preparation"]
+
+  - [curl, -fsSL, --retry, "5", --retry-delay, "2", https://deb.nodesource.com/setup_24.x, -o, /tmp/nodesource_setup.sh]
+
+  - [bash, /tmp/nodesource_setup.sh]
+
+  - [/usr/local/bin/update-startup-progress.py, "40", "setup"]
+
+  - [apt-get, install, -y, nodejs]
+
+  - [/usr/local/bin/update-startup-progress.py, "55", "setup"]
 
   - [chown, -R, root:root, /opt/ghostvoid-vm]
 
@@ -101,11 +109,15 @@ runcmd:
 
   - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-restart.service, /etc/systemd/system/minecraft-admin-hook-restart.service]
 
+  - [/usr/local/bin/update-startup-progress.py, "75", "setup"]
+
   - [systemctl, daemon-reload]
 
   - [systemctl, enable, --now, minecraft-admin-hook.service]
 
   - [systemctl, enable, --now, minecraft-admin-hook-health.timer]
+
+  - [/usr/local/bin/update-startup-progress.py, "86", "server"]
 
   - [bash, -lc, "nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &"]
 

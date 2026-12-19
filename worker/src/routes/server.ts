@@ -166,6 +166,21 @@ async function getServerTypePricing(
   }
 }
 
+function getStartupProgress(serverLabels?: Record<string, string>) {
+  const rawProgress = Number(serverLabels?.["startup-progress"]);
+  const rawStep = serverLabels?.["startup-step"];
+
+  return {
+    startupProgress: Number.isInteger(rawProgress)
+      ? Math.min(99, Math.max(5, rawProgress))
+      : 5,
+    startupStep:
+      rawStep === "setup" || rawStep === "server"
+        ? rawStep
+        : "preparation",
+  } as const;
+}
+
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .route("/", autoStopApp)
 
@@ -238,29 +253,24 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     );
 
     const serverTypePayload = serverType ? { serverType } : {};
+    const startupProgressPayload = getStartupProgress(server.labels);
+
+    const startingResponse = {
+      state: "starting" as const,
+      ...serverTypePayload,
+      ...startupProgressPayload,
+    };
 
     const ip = server.public_net?.ipv4?.ip;
 
     if (server.status !== "running" || !ip) {
-      return c.json(
-        {
-          state: "starting" as const,
-          ...serverTypePayload,
-        },
-        200,
-      );
+      return c.json(startingResponse, 200);
     }
 
-    const ready = await isPortOpen(ip, 25565);
+    const portOpen = await isPortOpen(ip, 25565);
 
-    if (!ready) {
-      return c.json(
-        {
-          state: "starting" as const,
-          ...serverTypePayload,
-        },
-        200,
-      );
+    if (!portOpen) {
+      return c.json(startingResponse, 200);
     }
 
     if (c.env.CF_RECORD_NAME) {
@@ -296,8 +306,13 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
 
     return c.json(
       {
-        state: "ready" as const,
+        state: "starting" as const,
         ...serverTypePayload,
+        startupProgress: Math.max(
+          startupProgressPayload.startupProgress,
+          94,
+        ),
+        startupStep: "server" as const,
       },
       200,
     );
@@ -423,7 +438,11 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
             ? c.env.SSH_KEYS.split(",").map((s) => s.trim())
             : [],
           volumes: [Number(c.env.VOLUME_ID)],
-          labels: { app: "minecraft" },
+          labels: {
+            app: "minecraft",
+            "startup-progress": "5",
+            "startup-step": "preparation",
+          },
           user_data: buildCloudInit(
             {
               ...c.env,
