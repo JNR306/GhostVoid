@@ -31,11 +31,11 @@ const progressValue = computed(() =>
 const progressLabel = computed(() => {
   switch (props.startupStep) {
     case "setup":
-      return "EINRICHTUNG";
+      return "EINRICHTUNG...";
     case "server":
-      return "SERVERSTART";
+      return "SERVERSTART...";
     default:
-      return "VORBEREITUNG";
+      return "VORBEREITUNG...";
   }
 });
 
