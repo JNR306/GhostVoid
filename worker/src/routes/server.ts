@@ -5,17 +5,17 @@ import {
   MC_SERVER_TYPE_ORDER,
   type McServerType,
 } from "../config";
-import { buildCloudInit, type McEnv } from "../cloud-init";
-import { getServer, hcloud, isPortOpen } from "../hetzner";
+import { buildCloudInit, type McEnv } from "../provisioning/cloud-init";
+import { getServer, hcloud, isPortOpen } from "../services/hetzner";
 import { autoStopApp } from "./autostop";
-import { VolumeStorageResponseSchema } from "../../shared/schemas";
+import { VolumeStorageResponseSchema } from "../../../contracts/dashboard-api/src/schemas";
 import {
   serverTypesRoute,
   startRoute,
   statusRoute,
   stopRoute,
   volumeStorageRoute,
-} from "../../shared/routes";
+} from "../../../contracts/dashboard-api/src/routes";
 
 type HetznerServerTypeResponse = {
   server_types?: {

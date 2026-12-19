@@ -1,6 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { McEnv } from "../cloud-init";
-import { authRoute } from "../../shared/routes";
+import type { McEnv } from "../provisioning/cloud-init";
+import { authRoute } from "../../../contracts/dashboard-api/src/routes";
 
 export const authApp = new OpenAPIHono<{ Bindings: McEnv }>().openapi(authRoute, (c) => {
   const { pin } = c.req.valid("json");

@@ -1,10 +1,12 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { McEnv } from "../cloud-init";
-import { AutoStopResponseSchema } from "../../shared/schemas";
+import type { McEnv } from "../provisioning/cloud-init";
+import {
+  AutoStopResponseSchema,
+} from "../../../contracts/dashboard-api/src/schemas";
 import {
   getAutoStopRoute,
   setAutoStopRoute,
-} from "../../shared/routes";
+} from "../../../contracts/dashboard-api/src/routes";
 
 export const autoStopApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .openapi(getAutoStopRoute, async (c) => {
@@ -81,6 +83,6 @@ export const autoStopApp = new OpenAPIHono<{ Bindings: McEnv }>()
 
       return c.json(parsed.data, 200);
     } catch {
-      return c.json({ error: "Admin-Hook nicht erreichbar" }, 502);
+      return c.json({ error: "Auto-Stop-Einstellung konnte nicht geändert werden" }, 502);
     }
   });
