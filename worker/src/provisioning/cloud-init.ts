@@ -69,17 +69,11 @@ ${indent(envFile)}
 runcmd:
   - [apt-get, update]
 
-  - [/usr/local/bin/update-startup-progress.py, "15", "preparation"]
-
   - [apt-get, install, -y, ca-certificates, curl, python3]
-
-  - [/usr/local/bin/update-startup-progress.py, "25", "preparation"]
 
   - [mkdir, -p, /opt/ghostvoid-vm]
 
   - [curl, -fsSL, --retry, "5", --retry-delay, "2", ${yamlReleaseUrl}, -o, /tmp/ghostvoid-vm.tar.gz]
-
-  - [/usr/local/bin/update-startup-progress.py, "42", "preparation"]
 
   - [tar, -tzf, /tmp/ghostvoid-vm.tar.gz]
 
@@ -117,11 +111,9 @@ runcmd:
 
   - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-restart.service, /etc/systemd/system/minecraft-admin-hook-restart.service]
 
-  - [/usr/local/bin/update-startup-progress.py, "63", "setup"]
+  - [/usr/local/bin/update-startup-progress.py, "65", "setup"]
 
   - [systemctl, daemon-reload]
-
-  - [/usr/local/bin/update-startup-progress.py, "64", "server"]
 
   - [systemctl, enable, --now, minecraft-admin-hook.service]
 
