@@ -1,0 +1,21 @@
+[Unit]
+Description=Minecraft Admin Hook (Node.js)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/mc-config.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8081
+WorkingDirectory=/opt/ghostvoid-vm
+ExecStart=/usr/bin/node /opt/ghostvoid-vm/api/index.mjs
+Restart=always
+RestartSec=5s
+TimeoutStopSec=10s
+User=root
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
