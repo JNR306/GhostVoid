@@ -27,7 +27,7 @@ export async function getVolumeUsage(): Promise<VolumeUsage> {
   const info = await statfs(config.volumePath, { bigint: true });
 
   const total = info.blocks * info.bsize;
-  const free = info.bavail * info.bsize;
+  const free = info.bfree * info.bsize;
 
   if (total <= 0n || free < 0n || free > total) {
     throw new Error("Ungültige Volume-Größe");
