@@ -16,6 +16,10 @@ const canExpand = computed(
   () => props.ready && props.players !== null
 );
 
+const starting = computed(
+  () => props.running && !props.ready && props.status === "STARTET..."
+);
+
 function togglePlayers() {
   if (canExpand.value) {
     expanded.value = !expanded.value;
@@ -55,6 +59,17 @@ watch(canExpand, (available) => {
         </svg>
       </span>
     </button>
+
+    <div
+      v-if="starting"
+      class="startup-progress"
+      role="progressbar"
+      aria-label="Minecraft-Server wird gestartet"
+      aria-valuemin="0"
+      aria-valuemax="100"
+    >
+      <span class="startup-progress-fill"></span>
+    </div>
 
     <div
       v-if="canExpand && expanded"
@@ -129,6 +144,41 @@ watch(canExpand, (available) => {
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.startup-progress {
+  position: relative;
+  height: 8px;
+  margin: 0 0.9rem 0.9rem;
+  overflow: hidden;
+  border: 2px solid var(--color-primary-border);
+  background: var(--color-disabled-bg);
+}
+
+.startup-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: var(--color-primary-bg);
+  animation: startup-progress 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes startup-progress {
+  from {
+    transform: translateX(-110%);
+  }
+
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-progress-fill {
+    animation: none;
+    transform: translateX(95%);
+  }
 }
 
 .chevron {
