@@ -324,6 +324,7 @@ onBeforeUnmount(() => {
 .status-ellipsis {
   display: inline-flex;
   align-items: baseline;
+  column-gap: 0.08em;
   white-space: nowrap;
 }
 
