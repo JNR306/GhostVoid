@@ -1,6 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { swaggerUI } from "@hono/swagger-ui";
-import type { McEnv } from "./cloud-init";
+import type { McEnv } from "./provisioning/cloud-init";
 import { authApp } from "./routes/auth";
 import { serverApp } from "./routes/server";
 import { whitelistApp } from "./routes/whitelist";

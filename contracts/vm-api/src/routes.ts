@@ -1,0 +1,313 @@
+import { createRoute } from "@hono/zod-openapi";
+
+import {
+  AutoStopBodySchema,
+  AutoStopResponseSchema,
+  ErrorSchema,
+  HealthResponseSchema,
+  OkResponseSchema,
+  PinHeaderSchema,
+  PlayersResponseSchema,
+  StorageResponseSchema,
+  WhitelistEditBodySchema,
+  WhitelistResponseSchema,
+} from "./schemas.js";
+
+export const healthRoute = createRoute({
+  method: "get",
+  path: "/health",
+  tags: ["System"],
+  summary: "Lokalen Health-Status prüfen",
+  responses: {
+    200: {
+      description: "API ist erreichbar",
+      content: {
+        "application/json": {
+          schema: HealthResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Zugriff nicht erlaubt",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getPlayersRoute = createRoute({
+  method: "get",
+  path: "/players",
+  tags: ["Minecraft"],
+  summary: "Aktuell eingeloggte Spieler abfragen",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Spielerliste",
+      content: {
+        "application/json": {
+          schema: PlayersResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Minecraft antwortet nicht",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getWhitelistRoute = createRoute({
+  method: "get",
+  path: "/whitelist",
+  tags: ["Whitelist"],
+  summary: "Whitelist laden",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Aktuelle Whitelist",
+      content: {
+        "application/json": {
+          schema: WhitelistResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const postWhitelistRoute = createRoute({
+  method: "post",
+  path: "/whitelist",
+  tags: ["Whitelist"],
+  summary: "Spieler zur Whitelist hinzufügen oder entfernen",
+  request: {
+    headers: PinHeaderSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: WhitelistEditBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Whitelist aktualisiert",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Ungültige Eingabe oder fehlgeschlagener Befehl",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Minecraft oder Whitelist-Datei nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getStorageRoute = createRoute({
+  method: "get",
+  path: "/storage",
+  tags: ["Storage"],
+  summary: "Speicherbelegung des persistenten Volumes abfragen",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Speicherbelegung",
+      content: {
+        "application/json": {
+          schema: StorageResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Volume nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getAutoStopRoute = createRoute({
+  method: "get",
+  path: "/autostop",
+  tags: ["Auto-Stop"],
+  summary: "Auto-Stop-Status abfragen",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Auto-Stop-Status",
+      content: {
+        "application/json": {
+          schema: AutoStopResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Volume nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const setAutoStopRoute = createRoute({
+  method: "post",
+  path: "/autostop",
+  tags: ["Auto-Stop"],
+  summary: "Auto-Stop aktivieren oder deaktivieren",
+  request: {
+    headers: PinHeaderSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: AutoStopBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Auto-Stop-Einstellung aktualisiert",
+      content: {
+        "application/json": {
+          schema: AutoStopResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Ungültige Eingabe",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Volume nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const stopRoute = createRoute({
+  method: "post",
+  path: "/stop",
+  tags: ["Minecraft"],
+  summary: "Minecraft-Server kontrolliert beenden",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Stop-Vorgang gestartet",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Stop-Vorgang konnte nicht gestartet werden",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
