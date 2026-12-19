@@ -1,16 +1,5 @@
 import { MC_DEFAULTS } from "../config";
 
-import updateDnsPy from "../../../vm/scripts/update-dns.py?raw";
-import destroySelfPy from "../../../vm/scripts/destroy-self.py?raw";
-import startMcSh from "../../../vm/scripts/start-mc.sh?raw";
-import adminHookPy from "../../../vm/scripts/admin-hook.py?raw";
-import checkAdminHookPy from "../../../vm/scripts/check-admin-hook.py?raw";
-
-import adminHookService from "../../../vm/systemd/minecraft-admin-hook.service?raw";
-import adminHookHealthService from "../../../vm/systemd/minecraft-admin-hook-health.service?raw";
-import adminHookHealthTimer from "../../../vm/systemd/minecraft-admin-hook-health.timer?raw";
-import adminHookRestartService from "../../../vm/systemd/minecraft-admin-hook-restart.service?raw";
-
 export interface McEnv {
   APP_PIN: string;
   ADMIN_PIN: string;
@@ -31,10 +20,25 @@ export interface McEnv {
   OUTAGE_MODE?: string;
 }
 
-const indent = (text: string) =>
-  text.trim().split("\n").map((line) => `      ${line}`).join("\n");
+const MAX_CLOUD_INIT_BYTES = 28 * 1024;
 
-export function buildCloudInit(env: McEnv): string {
+const indent = (value: string) =>
+  value
+    .trim()
+    .split("\n")
+    .map((line) => `      ${line}`)
+    .join("\n");
+
+export function buildCloudInit(
+  env: McEnv,
+  vmReleaseUrl: string,
+): string {
+  const releaseUrl = new URL(vmReleaseUrl);
+
+  if (releaseUrl.protocol !== "https:") {
+    throw new Error("Die VM-Release-URL muss HTTPS verwenden.");
+  }
+
   const envFile = [
     `ADMIN_PIN="${env.ADMIN_PIN}"`,
     `HCLOUD_TOKEN="${env.HCLOUD_TOKEN}"`,
@@ -48,65 +52,73 @@ export function buildCloudInit(env: McEnv): string {
     `MC_WHITELIST="${env.MC_WHITELIST || env.MC_OPS || ""}"`,
     `AUTOSTOP_INIT="${MC_DEFAULTS.AUTOSTOP_INIT}"`,
     `AUTOSTOP_EST="${MC_DEFAULTS.AUTOSTOP_EST}"`,
+    `ENABLE_DOCS="${env.ENABLE_DOCS || "false"}"`,
   ].join("\n");
 
-  return `#cloud-config
+  const yamlReleaseUrl = JSON.stringify(vmReleaseUrl);
+
+  const cloudInit = `#cloud-config
+
 write_files:
   - path: /etc/mc-config.env
+    owner: root:root
     permissions: '0600'
     content: |
 ${indent(envFile)}
 
-  - path: /usr/local/bin/update-dns.py
-    permissions: '0755'
-    content: |
-${indent(updateDnsPy)}
-
-  - path: /usr/local/bin/destroy-self.py
-    permissions: '0755'
-    content: |
-${indent(destroySelfPy)}
-
-  - path: /usr/local/bin/start-mc.sh
-    permissions: '0755'
-    content: |
-${indent(startMcSh)}
-
-  - path: /usr/local/bin/admin-hook.py
-    permissions: '0755'
-    content: |
-${indent(adminHookPy)}
-
-  - path: /usr/local/bin/check-admin-hook.py
-    permissions: '0755'
-    content: |
-${indent(checkAdminHookPy)}
-
-  - path: /etc/systemd/system/minecraft-admin-hook.service
-    permissions: '0644'
-    content: |
-${indent(adminHookService)}
-
-  - path: /etc/systemd/system/minecraft-admin-hook-health.service
-    permissions: '0644'
-    content: |
-${indent(adminHookHealthService)}
-
-  - path: /etc/systemd/system/minecraft-admin-hook-health.timer
-    permissions: '0644'
-    content: |
-${indent(adminHookHealthTimer)}
-
-  - path: /etc/systemd/system/minecraft-admin-hook-restart.service
-    permissions: '0644'
-    content: |
-${indent(adminHookRestartService)}
-
 runcmd:
-  - systemctl daemon-reload
-  - systemctl enable --now minecraft-admin-hook.service
-  - systemctl enable --now minecraft-admin-hook-health.timer
-  - nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &
+  - [apt-get, update]
+
+  - [apt-get, install, -y, ca-certificates, curl, python3]
+
+  - [curl, -fsSL, --retry, "5", --retry-delay, "2", https://deb.nodesource.com/setup_24.x, -o, /tmp/nodesource_setup.sh]
+
+  - [bash, /tmp/nodesource_setup.sh]
+
+  - [apt-get, install, -y, nodejs]
+
+  - [mkdir, -p, /opt/ghostvoid-vm]
+
+  - [curl, -fsSL, --retry, "5", --retry-delay, "2", ${yamlReleaseUrl}, -o, /tmp/ghostvoid-vm.tar.gz]
+
+  - [tar, -tzf, /tmp/ghostvoid-vm.tar.gz]
+
+  - [tar, -xzf, /tmp/ghostvoid-vm.tar.gz, -C, /opt/ghostvoid-vm]
+
+  - [chown, -R, root:root, /opt/ghostvoid-vm]
+
+  - [install, -m, "0755", /opt/ghostvoid-vm/scripts/start-mc.sh, /usr/local/bin/start-mc.sh]
+
+  - [install, -m, "0755", /opt/ghostvoid-vm/scripts/update-dns.py, /usr/local/bin/update-dns.py]
+
+  - [install, -m, "0755", /opt/ghostvoid-vm/scripts/destroy-self.py, /usr/local/bin/destroy-self.py]
+
+  - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook.service, /etc/systemd/system/minecraft-admin-hook.service]
+
+  - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-health.service, /etc/systemd/system/minecraft-admin-hook-health.service]
+
+  - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-health.timer, /etc/systemd/system/minecraft-admin-hook-health.timer]
+
+  - [install, -m, "0644", /opt/ghostvoid-vm/systemd/minecraft-admin-hook-restart.service, /etc/systemd/system/minecraft-admin-hook-restart.service]
+
+  - [systemctl, daemon-reload]
+
+  - [systemctl, enable, --now, minecraft-admin-hook.service]
+
+  - [systemctl, enable, --now, minecraft-admin-hook-health.timer]
+
+  - [bash, -lc, "nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &"]
+
+  - [rm, -f, /tmp/ghostvoid-vm.tar.gz, /tmp/nodesource_setup.sh]
 `;
 
+  const size = new TextEncoder().encode(cloudInit).byteLength;
+
+  if (size > MAX_CLOUD_INIT_BYTES) {
+    throw new Error(
+      `Cloud-init ist zu groß: ${size} Bytes. Maximum mit Sicherheitsreserve: ${MAX_CLOUD_INIT_BYTES} Bytes.`,
+    );
+  }
+
+  return cloudInit;
 }

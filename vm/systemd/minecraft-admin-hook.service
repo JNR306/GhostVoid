@@ -1,16 +1,19 @@
 [Unit]
-Description=Minecraft Admin Hook
+Description=Minecraft Admin Hook (Node.js)
 After=network.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -u /usr/local/bin/admin-hook.py
+EnvironmentFile=/etc/mc-config.env
+Environment=HOST=0.0.0.0
+Environment=PORT=8080
+WorkingDirectory=/opt/ghostvoid-vm
+ExecStart=/usr/bin/node /opt/ghostvoid-vm/api/index.mjs
 Restart=always
 RestartSec=5s
 TimeoutStopSec=10s
 User=root
-WorkingDirectory=/
 StandardOutput=journal
 StandardError=journal
 

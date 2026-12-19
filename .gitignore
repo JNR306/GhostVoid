@@ -44,3 +44,6 @@ __screenshots__/
 !.dev.vars.example
 .env*
 !.env.example
+
+# Generated VM release archive
+/frontend/public/_vm/ghostvoid-vm.tar.gz
