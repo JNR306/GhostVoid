@@ -1,14 +1,15 @@
-import { MC_DEFAULTS } from "./config";
-import updateDnsPy from "./scripts/update-dns.py?raw";
-import destroySelfPy from "./scripts/destroy-self.py?raw";
-import startMcSh from "./scripts/start-mc.sh?raw";
-import adminHookPy from "./scripts/admin-hook.py?raw";
-import checkAdminHookPy from "./scripts/check-admin-hook.py?raw";
+import { MC_DEFAULTS } from "../config";
 
-import adminHookService from "./systemd/minecraft-admin-hook.service?raw";
-import adminHookHealthService from "./systemd/minecraft-admin-hook-health.service?raw";
-import adminHookHealthTimer from "./systemd/minecraft-admin-hook-health.timer?raw";
-import adminHookRestartService from "./systemd/minecraft-admin-hook-restart.service?raw";
+import updateDnsPy from "../../../vm/scripts/update-dns.py?raw";
+import destroySelfPy from "../../../vm/scripts/destroy-self.py?raw";
+import startMcSh from "../../../vm/scripts/start-mc.sh?raw";
+import adminHookPy from "../../../vm/scripts/admin-hook.py?raw";
+import checkAdminHookPy from "../../../vm/scripts/check-admin-hook.py?raw";
+
+import adminHookService from "../../../vm/systemd/minecraft-admin-hook.service?raw";
+import adminHookHealthService from "../../../vm/systemd/minecraft-admin-hook-health.service?raw";
+import adminHookHealthTimer from "../../../vm/systemd/minecraft-admin-hook-health.timer?raw";
+import adminHookRestartService from "../../../vm/systemd/minecraft-admin-hook-restart.service?raw";
 
 export interface McEnv {
   APP_PIN: string;
@@ -107,4 +108,5 @@ runcmd:
   - systemctl enable --now minecraft-admin-hook-health.timer
   - nohup /usr/local/bin/start-mc.sh > /var/log/mc-lifecycle.log 2>&1 &
 `;
+
 }
