@@ -32,7 +32,17 @@ watch(canExpand, (available) => {
 </script>
 
 <template>
-  <div class="box" :class="{ on: running }">
+  <div
+    class="box"
+    :class="{ on: running, starting }"
+    :aria-busy="starting"
+  >
+    <span
+      v-if="starting"
+      class="startup-progress"
+      aria-hidden="true"
+    ></span>
+
     <button
       class="status-header"
       type="button"
@@ -61,17 +71,6 @@ watch(canExpand, (available) => {
     </button>
 
     <div
-      v-if="starting"
-      class="startup-progress"
-      role="progressbar"
-      aria-label="Minecraft-Server wird gestartet"
-      aria-valuemin="0"
-      aria-valuemax="100"
-    >
-      <span class="startup-progress-fill"></span>
-    </div>
-
-    <div
       v-if="canExpand && expanded"
       id="server-player-list"
       class="player-list"
@@ -94,6 +93,7 @@ watch(canExpand, (available) => {
 
 <style scoped>
 .box {
+  position: relative;
   width: 100%;
   overflow: hidden;
   border: 2px solid var(--color-status-border);
@@ -107,7 +107,26 @@ watch(canExpand, (available) => {
   color: var(--color-primary-fg);
 }
 
+.box.starting {
+  border-color: var(--color-primary-border);
+  background: var(--color-disabled-bg);
+  color: var(--color-fg);
+}
+
+.startup-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: var(--color-primary-bg);
+  opacity: 0.45;
+  animation: startup-progress 1.6s ease-in-out infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+
 .status-header {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -146,24 +165,6 @@ watch(canExpand, (available) => {
   white-space: nowrap;
 }
 
-.startup-progress {
-  position: relative;
-  height: 8px;
-  margin: 0 0.9rem 0.9rem;
-  overflow: hidden;
-  border: 2px solid var(--color-primary-border);
-  background: var(--color-disabled-bg);
-}
-
-.startup-progress-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 34%;
-  background: var(--color-primary-bg);
-  animation: startup-progress 1.6s ease-in-out infinite;
-  will-change: transform;
-}
-
 @keyframes startup-progress {
   from {
     transform: translateX(-110%);
@@ -175,9 +176,9 @@ watch(canExpand, (available) => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .startup-progress-fill {
+  .startup-progress {
     animation: none;
-    transform: translateX(95%);
+    transform: translateX(0);
   }
 }
 
@@ -197,6 +198,8 @@ watch(canExpand, (available) => {
 }
 
 .player-list {
+  position: relative;
+  z-index: 1;
   border-top: 2px solid var(--color-primary-border);
   padding: 0.25rem 0.9rem 0.4rem;
 }
