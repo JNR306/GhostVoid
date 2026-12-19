@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+
 source /etc/mc-config.env
 
 SCRIPT_START_MS=$(date +%s%3N)
@@ -75,7 +76,6 @@ run_progress_timed() {
   shift 4
 
   local start_ms
-  local end_ms
   local start_seconds
   local elapsed
   local current_progress
@@ -108,10 +108,10 @@ run_progress_timed() {
 
     elapsed=$(($(date +%s) - start_seconds))
 
-    current_progress=$(
-      (start_progress) + \
-      ((end_progress - start_progress) * elapsed / expected_seconds)
-    )
+    current_progress=$(( 
+      start_progress +
+      (end_progress - start_progress) * elapsed / expected_seconds
+    ))
 
     if (( current_progress >= end_progress )); then
       current_progress=$((end_progress - 1))
@@ -132,6 +132,7 @@ run_progress_timed() {
 
   rm -f "$result_file"
 
+  local end_ms
   end_ms=$(date +%s%3N)
 
   log_duration "$label" "$start_ms" "$end_ms"
