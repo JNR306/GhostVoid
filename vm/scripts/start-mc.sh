@@ -245,7 +245,7 @@ if docker run --rm --name mc-server \
   -e ENABLE_AUTOSTOP=TRUE \
   -e AUTOSTOP_TIMEOUT_INIT="${AUTOSTOP_INIT}" \
   -e AUTOSTOP_TIMEOUT_EST="${AUTOSTOP_EST}" \
-  -e PLUGINS="https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
+  -e PLUGINS="https://download.geysermc.org/v2/projects/geyserpreview/versions/pr.7018/builds/latest/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
   -e HANGAR_PROJECTS="ViaVersion:5.13.2,ViaBackwards:5.13.2,Chunky:1.5.120" \
   itzg/minecraft-server:java25 2>&1 | while IFS= read -r line; do
 
