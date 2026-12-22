@@ -3,11 +3,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
+import { api, parseError } from "../api/client";
 import ServerStatus from "../components/ServerStatus.vue";
 import VolumeStorage from "../components/VolumeStorage.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
 import ServerTypeSelect from "../components/ServerTypeSelect.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseInput from "../components/BaseInput.vue";
 import BaseSpinner from "../components/BaseSpinner.vue";
 
 type ServerType =
@@ -61,6 +63,25 @@ const isTestingEnvironment = import.meta.env.VITE_APP_ENV === "testing";
 const selectedServerType = ref<ServerType>("cx23");
 const now = ref(Date.now());
 
+const javaMotd = ref("");
+const bedrockServerName = ref("");
+const bedrockMotd = ref("");
+const serverIcon = ref<string | null>(null);
+
+const presentationLoading = ref(false);
+const presentationSaving = ref(false);
+const iconUploading = ref(false);
+const presentationLoaded = ref(false);
+const presentationError = ref("");
+const presentationMessage = ref("");
+const serverIconInput = ref<HTMLInputElement | null>(null);
+
+const serverIconUrl = computed(() =>
+  serverIcon.value
+    ? `data:image/png;base64,${serverIcon.value}`
+    : null,
+);
+
 const startAtDate = computed(() => {
   if (!serverStartAt.value) return null;
 
@@ -90,6 +111,20 @@ watch(activeServerType, (serverType) => {
   selectedServerType.value = serverType ?? "cx23";
 });
 
+watch(
+  [ready, isAdmin],
+  ([isReady, admin]) => {
+    if (isReady && admin) {
+      void loadServerPresentation();
+    } else {
+      presentationLoaded.value = false;
+      presentationError.value = "";
+      presentationMessage.value = "";
+    }
+  },
+  { immediate: true },
+);
+
 let timer: ReturnType<typeof setInterval>;
 
 function handleLogout() {
@@ -100,6 +135,163 @@ function handleLogout() {
 
 async function handleStart() {
   await start(selectedServerType.value);
+}
+
+async function loadServerPresentation() {
+  if (!isAdmin.value || !ready.value || presentationLoading.value) return;
+
+  presentationLoading.value = true;
+  presentationError.value = "";
+  presentationMessage.value = "";
+
+  try {
+    const res = await api["server-presentation"].$get({
+      header: {},
+    });
+
+    if (!res.ok) {
+      presentationError.value = await parseError(
+        res,
+        "Serverdarstellung konnte nicht geladen werden",
+      );
+      return;
+    }
+
+    const data = await res.json();
+
+    javaMotd.value = data.javaMotd;
+    bedrockServerName.value = data.bedrockServerName;
+    bedrockMotd.value = data.bedrockMotd;
+    serverIcon.value = data.iconBase64;
+
+    presentationLoaded.value = true;
+  } catch {
+    presentationError.value =
+      "Serverdarstellung konnte nicht geladen werden.";
+  } finally {
+    presentationLoading.value = false;
+  }
+}
+
+async function saveServerPresentation() {
+  if (
+    !isAdmin.value ||
+    !ready.value ||
+    !presentationLoaded.value ||
+    presentationSaving.value
+  ) {
+    return;
+  }
+
+  presentationSaving.value = true;
+  presentationError.value = "";
+  presentationMessage.value = "";
+
+  try {
+    const res = await api["server-presentation"].$post({
+      header: {},
+      json: {
+        javaMotd: javaMotd.value,
+        bedrockServerName: bedrockServerName.value,
+        bedrockMotd: bedrockMotd.value,
+      },
+    });
+
+    if (!res.ok) {
+      presentationError.value = await parseError(
+        res,
+        "Serverdarstellung konnte nicht gespeichert werden",
+      );
+      return;
+    }
+
+    presentationMessage.value =
+      "Änderungen gespeichert. Sichtbar beim nächsten Serverstart.";
+  } catch {
+    presentationError.value =
+      "Serverdarstellung konnte nicht gespeichert werden.";
+  } finally {
+    presentationSaving.value = false;
+  }
+}
+
+function chooseServerIcon() {
+  serverIconInput.value?.click();
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error("Datei konnte nicht gelesen werden."));
+        return;
+      }
+
+      resolve(reader.result);
+    };
+
+    reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleServerIconChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+
+  input.value = "";
+
+  if (!file) return;
+
+  presentationError.value = "";
+  presentationMessage.value = "";
+
+  if (file.type && file.type !== "image/png") {
+    presentationError.value = "Bitte eine PNG-Datei auswählen.";
+    return;
+  }
+
+  if (file.size > 256 * 1024) {
+    presentationError.value = "Das Server-Icon darf maximal 256 KB groß sein.";
+    return;
+  }
+
+  iconUploading.value = true;
+
+  try {
+    const dataUrl = await readFileAsDataUrl(file);
+    const prefix = "data:image/png;base64,";
+
+    if (!dataUrl.startsWith(prefix)) {
+      presentationError.value = "Die ausgewählte Datei ist keine gültige PNG-Datei.";
+      return;
+    }
+
+    const imageBase64 = dataUrl.slice(prefix.length);
+
+    const res = await api["server-presentation"].icon.$post({
+      header: {},
+      json: { imageBase64 },
+    });
+
+    if (!res.ok) {
+      presentationError.value = await parseError(
+        res,
+        "Server-Icon konnte nicht gespeichert werden",
+      );
+      return;
+    }
+
+    serverIcon.value = imageBase64;
+    presentationMessage.value =
+      "Server-Icon gespeichert. Sichtbar beim nächsten Serverstart.";
+  } catch {
+    presentationError.value = "Server-Icon konnte nicht gespeichert werden.";
+  } finally {
+    iconUploading.value = false;
+  }
 }
 
 onMounted(() => {
@@ -190,6 +382,94 @@ onUnmounted(() => {
       <p v-if="autoStopError">{{ autoStopError }}</p>
     </div>
 
+    <section v-if="isAdmin && ready" class="server-presentation">
+      <h3>SERVERDARSTELLUNG</h3>
+
+      <div class="presentation-group">
+        <h4>JAVA EDITION</h4>
+
+        <label for="java-motd">MOTD</label>
+        <BaseInput
+          id="java-motd"
+          v-model="javaMotd"
+          maxlength="256"
+          placeholder="Java-MOTD"
+          :disabled="presentationLoading || !presentationLoaded || presentationSaving"
+        />
+
+        <label>SERVER-ICON</label>
+        <div class="server-icon-row">
+          <img
+            v-if="serverIconUrl"
+            :src="serverIconUrl"
+            alt="Aktuelles Java-Server-Icon"
+            class="server-icon-preview"
+          />
+          <div v-else class="server-icon-empty">
+            KEIN ICON
+          </div>
+
+          <div class="server-icon-action">
+            <BaseButton
+              type="button"
+              :disabled="presentationLoading || !presentationLoaded || iconUploading"
+              @click="chooseServerIcon"
+            >
+              {{ iconUploading ? "BITTE WARTEN..." : "ICON ÄNDERN" }}
+            </BaseButton>
+            <input
+              ref="serverIconInput"
+              type="file"
+              accept="image/png"
+              hidden
+              @change="handleServerIconChange"
+            />
+          </div>
+        </div>
+      </div>
+
+      <hr />
+
+      <div class="presentation-group">
+        <h4>BEDROCK EDITION</h4>
+
+        <label for="bedrock-server-name">SERVERNAME</label>
+        <BaseInput
+          id="bedrock-server-name"
+          v-model="bedrockServerName"
+          maxlength="256"
+          placeholder="Bedrock-Servername"
+          :disabled="presentationLoading || !presentationLoaded || presentationSaving"
+        />
+
+        <label for="bedrock-motd">MOTD</label>
+        <BaseInput
+          id="bedrock-motd"
+          v-model="bedrockMotd"
+          maxlength="256"
+          placeholder="Bedrock-MOTD"
+          :disabled="presentationLoading || !presentationLoaded || presentationSaving"
+        />
+      </div>
+
+      <BaseButton
+        type="button"
+        :disabled="presentationLoading || !presentationLoaded || presentationSaving || iconUploading"
+        @click="saveServerPresentation"
+      >
+        {{ presentationSaving ? "BITTE WARTEN..." : "EINSTELLUNGEN SPEICHERN" }}
+      </BaseButton>
+
+      <p v-if="presentationLoading">EINSTELLUNGEN WERDEN GELADEN...</p>
+      <p class="presentation-note">
+        Änderungen werden gespeichert und beim nächsten Serverstart sichtbar.
+      </p>
+      <p v-if="presentationMessage">{{ presentationMessage }}</p>
+      <p v-if="presentationError" class="presentation-error">
+        {{ presentationError }}
+      </p>
+    </section>
+
     <div v-if="isAdmin" class="start-controls">
       <ServerTypeSelect
         v-model="selectedServerType"
@@ -271,12 +551,6 @@ onUnmounted(() => {
   margin-top: 5rem;
 }
 
-.loading-wrap {
-  display: grid;
-  place-items: center;
-  gap: 0.75rem;
-}
-
 form {
   width: 280px;
   display: grid;
@@ -299,6 +573,75 @@ form {
   display: grid;
   gap: 0.5rem;
   text-align: center;
+}
+
+.server-presentation {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 2px solid var(--color-divider-border);
+}
+
+.server-presentation h3,
+.presentation-group h4 {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.presentation-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.presentation-group h4 {
+  margin-bottom: 0.25rem;
+}
+
+.presentation-group label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-align: center;
+}
+
+.server-icon-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.server-icon-preview,
+.server-icon-empty {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border: 2px solid var(--color-input-border);
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.server-icon-empty {
+  display: grid;
+  place-items: center;
+  font-size: 0.55rem;
+  text-align: center;
+}
+
+.server-icon-action {
+  flex: 1;
+  min-width: 0;
+}
+
+.presentation-note {
+  opacity: 0.7;
+}
+
+.presentation-error {
+  color: var(--color-danger-fg);
 }
 
 hr {

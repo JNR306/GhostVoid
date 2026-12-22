@@ -10,15 +10,19 @@ import { whitelistApp } from "./routes/whitelist.js";
 import { storageApp } from "./routes/storage.js";
 import { autoStopApp } from "./routes/autostop.js";
 import { stopApp } from "./routes/stop.js";
+import { serverPresentationApp } from "./routes/server-presentation.js";
 
 const app = new OpenAPIHono<{
   Bindings: HttpBindings;
 }>({
   defaultHook: (result, c) => {
     if (!result.success) {
-      return c.json({
-        error: "Ungültige Eingabe",
-      }, 400);
+      return c.json(
+        {
+          error: "Ungültige Eingabe",
+        },
+        400,
+      );
     }
   },
 });
@@ -29,6 +33,7 @@ app.route("/", whitelistApp);
 app.route("/", storageApp);
 app.route("/", autoStopApp);
 app.route("/", stopApp);
+app.route("/", serverPresentationApp);
 
 if (config.docsEnabled) {
   app.doc("/openapi.json", {
@@ -40,9 +45,12 @@ if (config.docsEnabled) {
     },
   });
 
-  app.get("/docs", swaggerUI({
-    url: "/openapi.json",
-  }));
+  app.get(
+    "/docs",
+    swaggerUI({
+      url: "/openapi.json",
+    }),
+  );
 }
 
 export type AppType = typeof app;

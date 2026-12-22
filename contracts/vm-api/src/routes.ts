@@ -8,6 +8,9 @@ import {
   OkResponseSchema,
   PinHeaderSchema,
   PlayersResponseSchema,
+  ServerIconUploadBodySchema,
+  ServerPresentationBodySchema,
+  ServerPresentationResponseSchema,
   StorageResponseSchema,
   WhitelistEditBodySchema,
   WhitelistResponseSchema,
@@ -303,6 +306,144 @@ export const stopRoute = createRoute({
     },
     503: {
       description: "Stop-Vorgang konnte nicht gestartet werden",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getServerPresentationRoute = createRoute({
+  method: "get",
+  path: "/server-presentation",
+  tags: ["Server Presentation"],
+  summary: "Java- und Bedrock-Serverdarstellung laden",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Aktuelle Serverdarstellung",
+      content: {
+        "application/json": {
+          schema: ServerPresentationResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Volume oder Konfigurationsdateien nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const setServerPresentationRoute = createRoute({
+  method: "post",
+  path: "/server-presentation",
+  tags: ["Server Presentation"],
+  summary: "Java- und Bedrock-Serverdarstellung speichern",
+  request: {
+    headers: PinHeaderSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: ServerPresentationBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Serverdarstellung gespeichert",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Ungültige Eingabe",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Konfigurationsdateien nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const uploadServerIconRoute = createRoute({
+  method: "post",
+  path: "/server-presentation/icon",
+  tags: ["Server Presentation"],
+  summary: "Java-Server-Icon hochladen",
+  request: {
+    headers: PinHeaderSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: ServerIconUploadBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Server-Icon gespeichert",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Ungültiges PNG-Icon",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Server-Icon konnte nicht gespeichert werden",
       content: {
         "application/json": {
           schema: ErrorSchema,
