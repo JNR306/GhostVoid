@@ -22,6 +22,7 @@ const newPlayer = ref("");
 const playerType = ref<"java" | "bedrock">("java");
 const expanded = ref(false);
 const addExpanded = ref(false);
+const unavailablePlayerHeads = ref<Set<string>>(new Set());
 
 function handleAdd() {
   if (!newPlayer.value.trim()) return;
@@ -43,6 +44,21 @@ function handleRemove(entry: WhitelistEntry) {
       ? `bedrock:${entry.uuid}`
       : entry.name
   );
+}
+
+function playerHeadUrl(entry: WhitelistEntry) {
+  return `https://mc-heads.net/avatar/${encodeURIComponent(entry.uuid)}/32`;
+}
+
+function markPlayerHeadUnavailable(entry: WhitelistEntry) {
+  unavailablePlayerHeads.value = new Set([
+    ...unavailablePlayerHeads.value,
+    entry.uuid,
+  ]);
+}
+
+function playerInitial(name: string) {
+  return name.trim().charAt(0).toUpperCase() || "?";
 }
 </script>
 
@@ -87,10 +103,29 @@ function handleRemove(entry: WhitelistEntry) {
           class="wl-row"
         >
           <div class="wl-player">
-            <span class="wl-name">{{ p.name }}</span>
-            <span class="wl-type">
-              {{ p.type === "bedrock" ? "BEDROCK" : "JAVA" }}
+            <img
+              v-if="!unavailablePlayerHeads.has(p.uuid)"
+              class="wl-head"
+              :src="playerHeadUrl(p)"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              @error="markPlayerHeadUnavailable(p)"
+            />
+            <span
+              v-else
+              class="wl-head wl-head-fallback"
+              aria-hidden="true"
+            >
+              {{ playerInitial(p.name) }}
             </span>
+
+            <div class="wl-player-info">
+              <span class="wl-name">{{ p.name }}</span>
+              <span class="wl-type">
+                {{ p.type === "bedrock" ? "BEDROCK" : "JAVA" }}
+              </span>
+            </div>
           </div>
 
           <button
@@ -261,10 +296,39 @@ function handleRemove(entry: WhitelistEntry) {
 
 .wl-player {
   display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.wl-player-info {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 0.3rem;
   min-width: 0;
+}
+
+.wl-head {
+  display: block;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-whitelist-border);
+  background: var(--color-disabled-bg);
+}
+
+.wl-head:not(.wl-head-fallback) {
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.wl-head-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .wl-name {
