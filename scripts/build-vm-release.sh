@@ -40,6 +40,7 @@ cp "$API_BUNDLE" "$RELEASE_DIR/api/index.mjs"
 
 VM_SCRIPTS=(
   "start-mc.sh"
+  "setup-swap.sh"
   "update-dns.py"
   "destroy-self.py"
   "update-startup-progress.py"
