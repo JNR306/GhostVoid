@@ -367,8 +367,10 @@ function handleRemove(entry: WhitelistEntry) {
 }
 
 .wl-help {
+  margin: 0;
   color: var(--color-disabled-fg);
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   line-height: 1.5;
+  text-align: center;
 }
 </style>
