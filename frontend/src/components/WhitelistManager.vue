@@ -372,5 +372,6 @@ function handleRemove(entry: WhitelistEntry) {
   font-size: 0.75rem;
   line-height: 1.5;
   text-align: center;
+  text-transform: uppercase;
 }
 </style>
