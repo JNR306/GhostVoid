@@ -264,6 +264,16 @@ trap 'exit 129' HUP
 
 source /etc/mc-config.env
 
+# Configure a small, persistent host swap reserve before Docker starts.
+SWAP_SETUP_SCRIPT="/opt/ghostvoid-vm/scripts/setup-swap.sh"
+if [[ ! -x "$SWAP_SETUP_SCRIPT" ]]; then
+  log_event "FEHLER: Swap-Setup-Skript fehlt: $SWAP_SETUP_SCRIPT"
+  exit 1
+fi
+
+log_event "========== HOST-SWAP SETUP =========="
+"$SWAP_SETUP_SCRIPT"
+
 mkdir -p /mnt/minecraft
 mountpoint -q /mnt/minecraft || mount -o discard,defaults "/dev/disk/by-id/scsi-0HC_Volume_${VOLUME_ID}" /mnt/minecraft
 
@@ -284,16 +294,20 @@ METADATA_FILE="${RUN_DIR}/metadata.txt"
 SCRIPT_OUTPUT_LOG="${RUN_DIR}/script-output.log"
 CONTAINER_ID_FILE="${RUN_DIR}/container.id"
 
-# Give the container 25% more memory than the configured Java heap.
+# Docker memory limit covers the full container, not only the Java heap.
+# Give the container 25% headroom over the configured Java heap and 512 MiB swap.
 case "$MC_MEMORY" in
   2000M)
     DOCKER_MEMORY_LIMIT="2560m"
+    DOCKER_MEMORY_SWAP_LIMIT="3072m"
     ;;
   5G)
     DOCKER_MEMORY_LIMIT="6400m"
+    DOCKER_MEMORY_SWAP_LIMIT="6912m"
     ;;
   11G)
     DOCKER_MEMORY_LIMIT="14080m"
+    DOCKER_MEMORY_SWAP_LIMIT="14592m"
     ;;
   *)
     log_event "FEHLER: Unbekanntes MC_MEMORY-Profil '$MC_MEMORY'. Docker-Start wird verweigert."
@@ -309,6 +323,7 @@ esac
   printf 'minecraft_version=%s\n' "$MC_VERSION"
   printf 'memory=%s\n' "$MC_MEMORY"
   printf 'docker_memory_limit=%s\n' "$DOCKER_MEMORY_LIMIT"
+  printf 'docker_memory_swap_limit=%s\n' "$DOCKER_MEMORY_SWAP_LIMIT"
   printf 'docker_image=%s\n' 'itzg/minecraft-server:java25'
   printf 'paper_channel=%s\n' 'experimental'
   printf 'paper_build=%s\n' '73'
@@ -330,6 +345,7 @@ log_event "Script gestartet: $SCRIPT_START_MS"
 log_event "Minecraft-Version: $MC_VERSION"
 log_event "Java-Heap: $MC_MEMORY"
 log_event "Docker-Speicherlimit: $DOCKER_MEMORY_LIMIT"
+log_event "Docker-Speicherlimit inklusive Swap: $DOCKER_MEMORY_SWAP_LIMIT"
 
 log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
 log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
@@ -562,6 +578,7 @@ update_startup_progress 95 "server"
 
 if docker run --rm --name mc-server --cidfile "$CONTAINER_ID_FILE" \
   --memory="$DOCKER_MEMORY_LIMIT" \
+  --memory-swap="$DOCKER_MEMORY_SWAP_LIMIT" \
   -p 25565:25565 \
   -p 19132:19132/tcp \
   -p 19132:19132/udp \
