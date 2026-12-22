@@ -30,6 +30,11 @@ type WhitelistEntry = {
   uuid: string;
 };
 
+type OnlinePlayer = {
+  name: string;
+  uuid?: string;
+};
+
 type VolumeStorageData = {
   totalBytes: number;
   usedBytes: number;
@@ -59,7 +64,7 @@ export function useServer() {
   const whitelist = ref<WhitelistEntry[]>([]);
   const whitelistLoaded = ref(false);
 
-  const players = ref<string[] | null>(null);
+  const players = ref<OnlinePlayer[] | null>(null);
   const playerCount = ref<number | null>(null);
   const maxPlayers = ref<number | null>(null);
 

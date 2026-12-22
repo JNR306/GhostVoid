@@ -44,6 +44,11 @@ export const StartupStepSchema = z.enum([
   "server",
 ]);
 
+export const OnlinePlayerSchema = z.object({
+  name: z.string(),
+  uuid: z.string().optional(),
+});
+
 export const StatusResponseSchema = z.object({
   state: z.enum(["offline", "starting", "ready"]).openapi({
     example: "ready",
@@ -53,7 +58,7 @@ export const StatusResponseSchema = z.object({
   startupStep: StartupStepSchema.optional(),
   playerCount: z.number().int().nonnegative().optional(),
   maxPlayers: z.number().int().positive().optional(),
-  players: z.array(z.string()).optional(),
+  players: z.array(OnlinePlayerSchema).optional(),
 });
 
 export const StartBodySchema = z.object({
