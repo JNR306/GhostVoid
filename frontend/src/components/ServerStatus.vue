@@ -388,21 +388,22 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-/* Collapsed player avatar group */
 .players-preview {
-  grid-column: 1;
-  justify-self: start;
+  position: absolute;
+  top: 50%;
+  left: 0.9rem;
   display: flex;
   align-items: center;
-  padding-left: 2px;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .player-preview-head {
   position: relative;
   display: block;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   box-sizing: border-box;
   border: 2px solid var(--color-primary-border);
   background: var(--color-primary-bg);
@@ -411,13 +412,13 @@ onBeforeUnmount(() => {
 }
 
 .players-preview > * + * {
-  margin-left: -8px;
+  margin-left: -9px;
 }
 
 .player-preview-fallback {
   display: grid;
   place-items: center;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
