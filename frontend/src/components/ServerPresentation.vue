@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { api, parseError } from "../api/client";
@@ -444,23 +443,22 @@ onMounted(() => {
 
 .icon-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 0.65rem;
   min-width: 0;
 }
 
 .server-icon {
   display: block;
-  width: auto;
-  height: auto;
-  min-width: 0;
-  aspect-ratio: 1;
-  align-self: stretch;
+  width: calc(1.8rem + 1lh + 4px);
+  height: calc(1.8rem + 1lh + 4px);
   flex: 0 0 auto;
   box-sizing: border-box;
   border: 2px solid var(--color-input-border);
   object-fit: cover;
   image-rendering: pixelated;
+  font: inherit;
+  line-height: inherit;
 }
 
 .server-icon-empty {
