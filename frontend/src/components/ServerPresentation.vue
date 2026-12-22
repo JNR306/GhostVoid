@@ -443,7 +443,7 @@ onMounted(() => {
 
 .icon-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
@@ -451,8 +451,8 @@ onMounted(() => {
 
 .server-icon {
   display: block;
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   box-sizing: border-box;
   border: 2px solid var(--color-input-border);
   object-fit: cover;
@@ -472,7 +472,8 @@ onMounted(() => {
 
 .icon-action :deep(button) {
   width: 100%;
-  height: 48px;
+  height: 56px;
+  min-height: 56px;
   box-sizing: border-box;
 }
 
@@ -482,6 +483,7 @@ onMounted(() => {
   font-size: 0.75rem;
   line-height: 1.5;
   text-align: center;
+  text-transform: uppercase;
 }
 
 .info {
