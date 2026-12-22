@@ -176,11 +176,7 @@ on_exit() {
   log_event "========== EXIT-CLEANUP =========="
   log_event "Start-Script beendet; ursprünglicher Exit-Code: $exit_status"
 
-  # Stop a container that may still be running after an interrupted script.
   stop_minecraft_container
-
-  # Stop log followers after the container has stopped, so final container
-  # and Docker events can still be recorded.
   stop_log_watchers
 
   if [[ -n "$DOCKER_LOG" ]]; then
@@ -199,11 +195,8 @@ on_exit() {
   log_event "Logdateien werden synchronisiert."
   sync
 
-  # Close the script-output tee before unmounting the persistent volume.
   restore_script_output
 
-  # Retry normal unmounts. Never lazy-unmount or delete the VM if the volume
-  # remains busy, because pending writes must not be discarded.
   if mountpoint -q /mnt/minecraft 2>/dev/null; then
     volume_unmounted=0
 
@@ -222,8 +215,6 @@ on_exit() {
     done
 
     if (( volume_unmounted == 0 )); then
-      log_event "FEHLER: Volume konnte nicht sicher ausgehängt werden. VM wird aus Sicherheitsgründen NICHT gelöscht."
-
       logger -t ghostvoid-start-mc -- \
         "Minecraft-Cleanup abgebrochen: /mnt/minecraft ist weiterhin gemountet; VM wurde nicht gelöscht." \
         2>/dev/null || true
@@ -240,7 +231,6 @@ on_exit() {
     "Minecraft-Volume ist ausgehängt; VM-Cleanup wird gestartet." \
     2>/dev/null || true
 
-  # Called on both successful and failed Minecraft starts/exits.
   if [[ -x /usr/local/bin/destroy-self.py ]]; then
     python3 /usr/local/bin/destroy-self.py
     cleanup_status=$?
@@ -294,6 +284,23 @@ METADATA_FILE="${RUN_DIR}/metadata.txt"
 SCRIPT_OUTPUT_LOG="${RUN_DIR}/script-output.log"
 CONTAINER_ID_FILE="${RUN_DIR}/container.id"
 
+# Give the container 25% more memory than the configured Java heap.
+case "$MC_MEMORY" in
+  2000M)
+    DOCKER_MEMORY_LIMIT="2560m"
+    ;;
+  5G)
+    DOCKER_MEMORY_LIMIT="6400m"
+    ;;
+  11G)
+    DOCKER_MEMORY_LIMIT="14080m"
+    ;;
+  *)
+    log_event "FEHLER: Unbekanntes MC_MEMORY-Profil '$MC_MEMORY'. Docker-Start wird verweigert."
+    exit 1
+    ;;
+esac
+
 {
   printf 'run_id=%s\n' "$(basename "$RUN_DIR")"
   printf 'started_at=%s\n' "$RUN_STARTED_AT"
@@ -301,6 +308,7 @@ CONTAINER_ID_FILE="${RUN_DIR}/container.id"
   printf 'kernel=%s\n' "$(uname -r)"
   printf 'minecraft_version=%s\n' "$MC_VERSION"
   printf 'memory=%s\n' "$MC_MEMORY"
+  printf 'docker_memory_limit=%s\n' "$DOCKER_MEMORY_LIMIT"
   printf 'docker_image=%s\n' 'itzg/minecraft-server:java25'
   printf 'paper_channel=%s\n' 'experimental'
   printf 'paper_build=%s\n' '73'
@@ -320,6 +328,8 @@ log_event "Run-ID: $(basename "$RUN_DIR")"
 log_event "Run-Logs: $RUN_DIR"
 log_event "Script gestartet: $SCRIPT_START_MS"
 log_event "Minecraft-Version: $MC_VERSION"
+log_event "Java-Heap: $MC_MEMORY"
+log_event "Docker-Speicherlimit: $DOCKER_MEMORY_LIMIT"
 
 log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
 log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
@@ -551,6 +561,7 @@ log_event "Docker-Container wird gestartet"
 update_startup_progress 95 "server"
 
 if docker run --rm --name mc-server --cidfile "$CONTAINER_ID_FILE" \
+  --memory="$DOCKER_MEMORY_LIMIT" \
   -p 25565:25565 \
   -p 19132:19132/tcp \
   -p 19132:19132/udp \
