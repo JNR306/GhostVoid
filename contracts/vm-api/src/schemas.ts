@@ -62,3 +62,31 @@ export const AutoStopBodySchema = z.object({
 export const AutoStopResponseSchema = z.object({
   skipStop: z.boolean(),
 });
+
+const SingleLineTextSchema = z
+  .string()
+  .max(256)
+  .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), {
+    message: "Der Text muss einzeilig sein.",
+  });
+
+export const ServerPresentationResponseSchema = z.object({
+  javaMotd: z.string(),
+  bedrockServerName: z.string(),
+  bedrockMotd: z.string(),
+  iconBase64: z.string().nullable(),
+});
+
+export const ServerPresentationBodySchema = z.object({
+  javaMotd: SingleLineTextSchema,
+  bedrockServerName: SingleLineTextSchema,
+  bedrockMotd: SingleLineTextSchema,
+});
+
+export const ServerIconUploadBodySchema = z.object({
+  imageBase64: z
+    .string()
+    .min(1)
+    .max(350000)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Ungültige Base64-Datei."),
+});

@@ -12,21 +12,29 @@ import { getServer, hcloud, isPortOpen } from "../services/hetzner";
 import { autoStopApp } from "./autostop";
 
 import {
+  OkResponseSchema as VmOkResponseSchema,
   PlayersResponseSchema,
+  ServerPresentationResponseSchema as VmServerPresentationResponseSchema,
   StorageResponseSchema,
 } from "../../../contracts/vm-api/src/schemas";
 
 import {
   getPlayersRoute as vmGetPlayersRoute,
+  getServerPresentationRoute as vmGetServerPresentationRoute,
   getStorageRoute as vmGetStorageRoute,
   stopRoute as vmStopRoute,
+  setServerPresentationRoute as vmSetServerPresentationRoute,
+  uploadServerIconRoute as vmUploadServerIconRoute,
 } from "../../../contracts/vm-api/src/routes";
 
 import {
+  getServerPresentationRoute,
   serverTypesRoute,
+  setServerPresentationRoute,
   startRoute,
   statusRoute,
   stopRoute,
+  uploadServerIconRoute,
   volumeStorageRoute,
 } from "../../../contracts/dashboard-api/src/routes";
 
@@ -179,6 +187,59 @@ function getStartupProgress(serverLabels?: Record<string, string>) {
         ? rawStep
         : "preparation",
   } as const;
+}
+
+async function checkServerPresentationAvailability(
+  env: McEnv,
+): Promise<
+  | { ok: true }
+  | { ok: false; status: 409 | 502; error: string }
+> {
+  const server = await getServer(env.HCLOUD_TOKEN);
+
+  if (server === undefined) {
+    return {
+      ok: false,
+      status: 502,
+      error: "Hetzner API vorübergehend nicht erreichbar",
+    };
+  }
+
+  if (!server) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Server ist offline",
+    };
+  }
+
+  const ip = server.public_net?.ipv4?.ip;
+
+  if (server.status !== "running" || !ip) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Server ist noch nicht bereit",
+    };
+  }
+
+  if (!(await isPortOpen(ip, 25565))) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Server ist noch nicht bereit",
+    };
+  }
+
+  if (!env.CF_RECORD_NAME) {
+    return {
+      ok: false,
+      status: 502,
+      error: "Admin-Hook-Adresse ist nicht konfiguriert",
+    };
+  }
+
+  return { ok: true };
 }
 
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
@@ -395,6 +456,188 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
         {
           error: "Volume-Speicherbelegung konnte nicht abgefragt werden",
         },
+        502,
+      );
+    }
+  })
+
+  .openapi(getServerPresentationRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const availability = await checkServerPresentationAvailability(c.env);
+
+    if (!availability.ok) {
+      return c.json(
+        { error: availability.error },
+        availability.status,
+      );
+    }
+
+    try {
+      const response = await requestVmApi(
+        c.env,
+        vmGetServerPresentationRoute.path,
+        { timeoutMs: 8000 },
+      );
+
+      if (!response.ok) {
+        return c.json(
+          {
+            error: await vmApiErrorMessage(
+              response,
+              "Serverdarstellung konnte nicht geladen werden",
+            ),
+          },
+          502,
+        );
+      }
+
+      const parsed = await parseVmApiJson(
+        response,
+        VmServerPresentationResponseSchema,
+      );
+
+      if (!parsed) {
+        return c.json(
+          { error: "Ungültige Antwort zur Serverdarstellung" },
+          502,
+        );
+      }
+
+      return c.json(parsed, 200);
+    } catch {
+      return c.json(
+        { error: "Serverdarstellung konnte nicht geladen werden" },
+        502,
+      );
+    }
+  })
+
+  .openapi(setServerPresentationRoute, async (c) => {
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const availability = await checkServerPresentationAvailability(c.env);
+
+    if (!availability.ok) {
+      return c.json(
+        { error: availability.error },
+        availability.status,
+      );
+    }
+
+    const body = c.req.valid("json");
+
+    try {
+      const response = await requestVmApi(
+        c.env,
+        vmSetServerPresentationRoute.path,
+        {
+          method: "POST",
+          body,
+          timeoutMs: 8000,
+        },
+      );
+
+      if (!response.ok) {
+        const error = await vmApiErrorMessage(
+          response,
+          "Serverdarstellung konnte nicht gespeichert werden",
+        );
+
+        return c.json(
+          { error },
+          response.status === 400 ? 400 : 502,
+        );
+      }
+
+      const parsed = await parseVmApiJson(
+        response,
+        VmOkResponseSchema,
+      );
+
+      if (!parsed) {
+        return c.json(
+          { error: "Ungültige Antwort beim Speichern der Serverdarstellung" },
+          502,
+        );
+      }
+
+      return c.json(parsed, 200);
+    } catch {
+      return c.json(
+        { error: "Serverdarstellung konnte nicht gespeichert werden" },
+        502,
+      );
+    }
+  })
+
+  .openapi(uploadServerIconRoute, async (c) => {
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const availability = await checkServerPresentationAvailability(c.env);
+
+    if (!availability.ok) {
+      return c.json(
+        { error: availability.error },
+        availability.status,
+      );
+    }
+
+    const body = c.req.valid("json");
+
+    try {
+      const response = await requestVmApi(
+        c.env,
+        vmUploadServerIconRoute.path,
+        {
+          method: "POST",
+          body,
+          timeoutMs: 12000,
+        },
+      );
+
+      if (!response.ok) {
+        const error = await vmApiErrorMessage(
+          response,
+          "Server-Icon konnte nicht gespeichert werden",
+        );
+
+        return c.json(
+          { error },
+          response.status === 400 ? 400 : 502,
+        );
+      }
+
+      const parsed = await parseVmApiJson(
+        response,
+        VmOkResponseSchema,
+      );
+
+      if (!parsed) {
+        return c.json(
+          { error: "Ungültige Antwort beim Speichern des Server-Icons" },
+          502,
+        );
+      }
+
+      return c.json(parsed, 200);
+    } catch {
+      return c.json(
+        { error: "Server-Icon konnte nicht gespeichert werden" },
         502,
       );
     }

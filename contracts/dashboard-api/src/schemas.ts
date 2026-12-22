@@ -107,8 +107,16 @@ export const WhitelistEntrySchema = z.object({
 export const WhitelistResponseSchema = z.object({
   whitelist: z.array(WhitelistEntrySchema).openapi({
     example: [
-      { name: "Steve", type: "java", uuid: "8667ba71-b85a-4004-af54-457a9734eed7" },
-      { name: "Tim203", type: "bedrock", uuid: "00000000-0000-0000-0009-01f64f65c7c3" },
+      {
+        name: "Steve",
+        type: "java",
+        uuid: "8667ba71-b85a-4004-af54-457a9734eed7",
+      },
+      {
+        name: "Tim203",
+        type: "bedrock",
+        uuid: "00000000-0000-0000-0009-01f64f65c7c3",
+      },
     ],
   }),
 });
@@ -116,7 +124,9 @@ export const WhitelistResponseSchema = z.object({
 export const WhitelistEditBodySchema = z.object({
   action: z.enum(["add", "remove"]).openapi({ example: "add" }),
   player: z.string().trim().min(1).max(36).openapi({ example: "Steve" }),
-  type: z.enum(["java", "bedrock"]).default("java").openapi({ example: "java" }),
+  type: z.enum(["java", "bedrock"]).default("java").openapi({
+    example: "java",
+  }),
 });
 
 export const OkResponseSchema = z.object({
@@ -129,4 +139,32 @@ export const AutoStopBodySchema = z.object({
 
 export const AutoStopResponseSchema = z.object({
   skipStop: z.boolean(),
+});
+
+const SingleLineTextSchema = z
+  .string()
+  .max(256)
+  .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), {
+    message: "Der Text muss einzeilig sein.",
+  });
+
+export const ServerPresentationResponseSchema = z.object({
+  javaMotd: z.string(),
+  bedrockServerName: z.string(),
+  bedrockMotd: z.string(),
+  iconBase64: z.string().nullable(),
+});
+
+export const ServerPresentationBodySchema = z.object({
+  javaMotd: SingleLineTextSchema,
+  bedrockServerName: SingleLineTextSchema,
+  bedrockMotd: SingleLineTextSchema,
+});
+
+export const ServerIconUploadBodySchema = z.object({
+  imageBase64: z
+    .string()
+    .min(1)
+    .max(350000)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Ungültige Base64-Datei."),
 });
