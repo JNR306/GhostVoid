@@ -1,30 +1,20 @@
 #!/bin/bash
 set -euo pipefail
 
-source /etc/mc-config.env
+umask 077
 
 SCRIPT_START_MS=$(date +%s%3N)
 MOUNT_START_MS=$(date +%s%3N)
 
-mkdir -p /mnt/minecraft
-mountpoint -q /mnt/minecraft || mount -o discard,defaults "/dev/disk/by-id/scsi-0HC_Volume_${VOLUME_ID}" /mnt/minecraft
-
-MOUNT_END_MS=$(date +%s%3N)
-
-RUNS_DIR="/mnt/minecraft/logs/runs"
-mkdir -p "$RUNS_DIR"
-
-RUN_TIMESTAMP=$(date -u +%Y-%m-%d_%H-%M-%S)
-RUN_DIR=$(mktemp -d "${RUNS_DIR}/${RUN_TIMESTAMP}_XXXXXX")
-
-LIFECYCLE_LOG="${RUN_DIR}/lifecycle.log"
-STARTUP_TIMINGS_LOG="${RUN_DIR}/startup-timings.log"
-CONTAINER_LOG="${RUN_DIR}/container.log"
-DOCKER_LOG="${RUN_DIR}/docker.log"
-SYSTEM_LOG="${RUN_DIR}/system.log"
-METADATA_FILE="${RUN_DIR}/metadata.txt"
-SCRIPT_OUTPUT_LOG="${RUN_DIR}/script-output.log"
-CONTAINER_ID_FILE="${RUN_DIR}/container.id"
+RUN_DIR=""
+LIFECYCLE_LOG=""
+STARTUP_TIMINGS_LOG=""
+CONTAINER_LOG=""
+DOCKER_LOG=""
+SYSTEM_LOG=""
+METADATA_FILE=""
+SCRIPT_OUTPUT_LOG=""
+CONTAINER_ID_FILE=""
 LEGACY_STARTUP_LOG="/mnt/minecraft/.ghostvoid-startup.log"
 
 LAST_STARTUP_PROGRESS=0
@@ -35,15 +25,20 @@ DOCKER_JOURNAL_PID=""
 KERNEL_JOURNAL_PID=""
 SCRIPT_OUTPUT_TEE_PID=""
 SCRIPT_OUTPUT_ACTIVE=0
-RUN_FINALIZED=0
-
-umask 077
+CLEANUP_STARTED=0
 
 log_event() {
   local message="$*"
+  local line="[$(date -Is)] $message"
 
-  printf '[%s] %s\n' "$(date -Is)" "$message" \
-    | tee -a "$LIFECYCLE_LOG" "$LEGACY_STARTUP_LOG"
+  if [[ -n "$LIFECYCLE_LOG" ]]; then
+    printf '%s\n' "$line" | tee -a "$LIFECYCLE_LOG" "$LEGACY_STARTUP_LOG"
+  elif mountpoint -q /mnt/minecraft 2>/dev/null; then
+    printf '%s\n' "$line" | tee -a "$LEGACY_STARTUP_LOG"
+  else
+    printf '%s\n' "$line" >&2
+    logger -t ghostvoid-start-mc -- "$message" 2>/dev/null || true
+  fi
 }
 
 log_duration() {
@@ -53,22 +48,32 @@ log_duration() {
   local duration=$((end - start))
   local message="$label: ${duration} ms ($((duration / 1000)).$((duration % 1000 / 100)) s)"
 
-  printf '[%s] %s\n' "$(date -Is)" "$message" >> "$STARTUP_TIMINGS_LOG"
+  if [[ -n "$STARTUP_TIMINGS_LOG" ]]; then
+    printf '[%s] %s\n' "$(date -Is)" "$message" >> "$STARTUP_TIMINGS_LOG"
+  fi
+
   log_event "$message"
 }
 
 log_container_line() {
   local line="$1"
 
-  printf '[%s] %s\n' "$(date -Is)" "$line" \
-    | tee -a "$CONTAINER_LOG" "$LEGACY_STARTUP_LOG" >/dev/null
+  if [[ -n "$CONTAINER_LOG" ]]; then
+    printf '[%s] %s\n' "$(date -Is)" "$line" \
+      | tee -a "$CONTAINER_LOG" "$LEGACY_STARTUP_LOG" >/dev/null
+  else
+    log_event "MINECRAFT: $line"
+  fi
 }
 
 log_system_line() {
   local source="$1"
   local line="$2"
 
-  printf '[%s] %s: %s\n' "$(date -Is)" "$source" "$line" >> "$SYSTEM_LOG"
+  if [[ -n "$SYSTEM_LOG" ]]; then
+    printf '[%s] %s: %s\n' "$(date -Is)" "$source" "$line" >> "$SYSTEM_LOG"
+  fi
+
   log_event "$source: $line"
 }
 
@@ -103,37 +108,221 @@ restore_script_output() {
   fi
 }
 
-on_exit() {
-  local exit_status=$?
+stop_minecraft_container() {
+  local container_ref="mc-server"
+  local container_id=""
+  local running=""
 
-  stop_log_watchers
+  if [[ -n "$CONTAINER_ID_FILE" && -s "$CONTAINER_ID_FILE" ]]; then
+    container_id=$(cat "$CONTAINER_ID_FILE" 2>/dev/null || true)
 
-  if [[ "$RUN_FINALIZED" -ne 1 ]] &&
-     [[ -n "${LIFECYCLE_LOG:-}" ]] &&
-     [[ -f "${LIFECYCLE_LOG:-}" ]] &&
-     mountpoint -q /mnt/minecraft; then
-
-    log_event "Start-Script beendet; Exit-Code: $exit_status" || true
-
-    printf 'finished_at=%s\nexit_code=%s\n' \
-      "$(date -Is)" "$exit_status" \
-      >> "$METADATA_FILE" 2>/dev/null || true
-
-    if command -v docker >/dev/null 2>&1; then
-      printf '\n[%s] Docker-Status beim Script-Ende\n' "$(date -Is)" \
-        >> "$DOCKER_LOG"
-
-      docker ps -a --no-trunc >> "$DOCKER_LOG" 2>&1 || true
+    if [[ -n "$container_id" ]]; then
+      container_ref="$container_id"
     fi
   fi
 
-  restore_script_output
-  sync || true
+  if ! command -v docker >/dev/null 2>&1; then
+    log_event "Docker-CLI nicht verfügbar; Container-Stop kann nicht ausgeführt werden."
+    return 0
+  fi
+
+  if ! timeout 10 docker info >/dev/null 2>&1; then
+    log_event "Docker-Daemon nicht erreichbar; Containerstatus kann nicht geprüft werden."
+    return 0
+  fi
+
+  if ! timeout 10 docker inspect "$container_ref" >/dev/null 2>&1; then
+    log_event "Minecraft-Container ist bereits beendet oder entfernt."
+    return 0
+  fi
+
+  running=$(timeout 10 docker inspect --format '{{.State.Running}}' "$container_ref" 2>/dev/null || true)
+
+  if [[ "$running" == "true" ]]; then
+    log_event "Minecraft-Container läuft noch; kontrollierter Stop wird ausgeführt."
+
+    if [[ -n "$DOCKER_LOG" ]]; then
+      timeout 40 docker stop --time 30 "$container_ref" >> "$DOCKER_LOG" 2>&1 || true
+    else
+      timeout 40 docker stop --time 30 "$container_ref" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  if timeout 10 docker inspect "$container_ref" >/dev/null 2>&1; then
+    log_event "Entferne verbliebenen Minecraft-Container."
+
+    if [[ -n "$DOCKER_LOG" ]]; then
+      timeout 20 docker rm --force "$container_ref" >> "$DOCKER_LOG" 2>&1 || true
+    else
+      timeout 20 docker rm --force "$container_ref" >/dev/null 2>&1 || true
+    fi
+  fi
 }
 
+on_exit() {
+  local exit_status=$?
+  local cleanup_status=0
+  local volume_unmounted=1
+  local attempt=1
+
+  if (( CLEANUP_STARTED )); then
+    return
+  fi
+
+  CLEANUP_STARTED=1
+  trap - EXIT INT TERM HUP
+  set +e
+
+  log_event "========== EXIT-CLEANUP =========="
+  log_event "Start-Script beendet; ursprünglicher Exit-Code: $exit_status"
+
+  # Stop a container that may still be running after an interrupted script.
+  stop_minecraft_container
+
+  # Stop log followers after the container has stopped, so final container
+  # and Docker events can still be recorded.
+  stop_log_watchers
+
+  if [[ -n "$DOCKER_LOG" ]]; then
+    printf '\n[%s] Docker-Status beim Script-Ende\n' "$(date -Is)" >> "$DOCKER_LOG"
+    timeout 15 docker ps -a --no-trunc >> "$DOCKER_LOG" 2>&1 || true
+  fi
+
+  if [[ -n "$METADATA_FILE" ]]; then
+    {
+      printf 'finished_at=%s\n' "$(date -Is)"
+      printf 'exit_code=%s\n' "$exit_status"
+      printf 'cleanup=started\n'
+    } >> "$METADATA_FILE"
+  fi
+
+  log_event "Logdateien werden synchronisiert."
+  sync
+
+  # Close the script-output tee before unmounting the persistent volume.
+  restore_script_output
+
+  # Retry normal unmounts. Never lazy-unmount or delete the VM if the volume
+  # remains busy, because pending writes must not be discarded.
+  if mountpoint -q /mnt/minecraft 2>/dev/null; then
+    volume_unmounted=0
+
+    while (( attempt <= 3 )); do
+      if sync && umount /mnt/minecraft; then
+        volume_unmounted=1
+        break
+      fi
+
+      logger -t ghostvoid-start-mc -- \
+        "Volume /mnt/minecraft konnte beim Versuch $attempt nicht ausgehängt werden." \
+        2>/dev/null || true
+
+      sleep 2
+      attempt=$((attempt + 1))
+    done
+
+    if (( volume_unmounted == 0 )); then
+      log_event "FEHLER: Volume konnte nicht sicher ausgehängt werden. VM wird aus Sicherheitsgründen NICHT gelöscht."
+
+      logger -t ghostvoid-start-mc -- \
+        "Minecraft-Cleanup abgebrochen: /mnt/minecraft ist weiterhin gemountet; VM wurde nicht gelöscht." \
+        2>/dev/null || true
+
+      if (( exit_status == 0 )); then
+        exit_status=1
+      fi
+
+      exit "$exit_status"
+    fi
+  fi
+
+  logger -t ghostvoid-start-mc -- \
+    "Minecraft-Volume ist ausgehängt; VM-Cleanup wird gestartet." \
+    2>/dev/null || true
+
+  # Called on both successful and failed Minecraft starts/exits.
+  if [[ -x /usr/local/bin/destroy-self.py ]]; then
+    python3 /usr/local/bin/destroy-self.py
+    cleanup_status=$?
+
+    if (( cleanup_status != 0 )); then
+      logger -t ghostvoid-start-mc -- \
+        "destroy-self.py ist mit Exit-Code $cleanup_status fehlgeschlagen." \
+        2>/dev/null || true
+
+      if (( exit_status == 0 )); then
+        exit_status="$cleanup_status"
+      fi
+    fi
+  else
+    logger -t ghostvoid-start-mc -- \
+      "FEHLER: /usr/local/bin/destroy-self.py fehlt; VM konnte nicht automatisch gelöscht werden." \
+      2>/dev/null || true
+
+    if (( exit_status == 0 )); then
+      exit_status=1
+    fi
+  fi
+
+  exit "$exit_status"
+}
+
+trap on_exit EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
-trap on_exit EXIT
+trap 'exit 129' HUP
+
+source /etc/mc-config.env
+
+mkdir -p /mnt/minecraft
+mountpoint -q /mnt/minecraft || mount -o discard,defaults "/dev/disk/by-id/scsi-0HC_Volume_${VOLUME_ID}" /mnt/minecraft
+
+MOUNT_END_MS=$(date +%s%3N)
+
+RUNS_DIR="/mnt/minecraft/logs/runs"
+mkdir -p "$RUNS_DIR"
+
+RUN_TIMESTAMP=$(date -u +%Y-%m-%d_%H-%M-%S)
+RUN_DIR=$(mktemp -d "${RUNS_DIR}/${RUN_TIMESTAMP}_XXXXXX")
+
+LIFECYCLE_LOG="${RUN_DIR}/lifecycle.log"
+STARTUP_TIMINGS_LOG="${RUN_DIR}/startup-timings.log"
+CONTAINER_LOG="${RUN_DIR}/container.log"
+DOCKER_LOG="${RUN_DIR}/docker.log"
+SYSTEM_LOG="${RUN_DIR}/system.log"
+METADATA_FILE="${RUN_DIR}/metadata.txt"
+SCRIPT_OUTPUT_LOG="${RUN_DIR}/script-output.log"
+CONTAINER_ID_FILE="${RUN_DIR}/container.id"
+
+{
+  printf 'run_id=%s\n' "$(basename "$RUN_DIR")"
+  printf 'started_at=%s\n' "$RUN_STARTED_AT"
+  printf 'hostname=%s\n' "$(hostname)"
+  printf 'kernel=%s\n' "$(uname -r)"
+  printf 'minecraft_version=%s\n' "$MC_VERSION"
+  printf 'memory=%s\n' "$MC_MEMORY"
+  printf 'docker_image=%s\n' 'itzg/minecraft-server:java25'
+  printf 'paper_channel=%s\n' 'experimental'
+  printf 'paper_build=%s\n' '73'
+  printf 'volume_mount=%s\n' '/mnt/minecraft'
+  printf 'paper_log_directory=%s\n' '/mnt/minecraft/logs'
+  printf 'paper_log_format=%s\n' 'json'
+  printf 'paper_log_max_archives=%s\n' '2147483647'
+} > "$METADATA_FILE"
+
+exec 3>&1 4>&2
+exec > >(tee -a "$SCRIPT_OUTPUT_LOG") 2>&1
+SCRIPT_OUTPUT_TEE_PID=$!
+SCRIPT_OUTPUT_ACTIVE=1
+
+log_event "========== NEUER SERVERSTART =========="
+log_event "Run-ID: $(basename "$RUN_DIR")"
+log_event "Run-Logs: $RUN_DIR"
+log_event "Script gestartet: $SCRIPT_START_MS"
+log_event "Minecraft-Version: $MC_VERSION"
+
+log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
+log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
 
 update_startup_progress() {
   local progress="$1"
@@ -251,36 +440,6 @@ run_progress_timed() {
 
   return "$command_status"
 }
-
-{
-  printf 'run_id=%s\n' "$(basename "$RUN_DIR")"
-  printf 'started_at=%s\n' "$RUN_STARTED_AT"
-  printf 'hostname=%s\n' "$(hostname)"
-  printf 'kernel=%s\n' "$(uname -r)"
-  printf 'minecraft_version=%s\n' "$MC_VERSION"
-  printf 'memory=%s\n' "$MC_MEMORY"
-  printf 'docker_image=%s\n' 'itzg/minecraft-server:java25'
-  printf 'paper_channel=%s\n' 'experimental'
-  printf 'paper_build=%s\n' '73'
-  printf 'volume_mount=%s\n' '/mnt/minecraft'
-  printf 'paper_log_directory=%s\n' '/mnt/minecraft/logs'
-  printf 'paper_log_format=%s\n' 'json'
-  printf 'paper_log_max_archives=%s\n' '2147483647'
-} > "$METADATA_FILE"
-
-exec 3>&1 4>&2
-exec > >(tee -a "$SCRIPT_OUTPUT_LOG") 2>&1
-SCRIPT_OUTPUT_TEE_PID=$!
-SCRIPT_OUTPUT_ACTIVE=1
-
-log_event "========== NEUER SERVERSTART =========="
-log_event "Run-ID: $(basename "$RUN_DIR")"
-log_event "Run-Logs: $RUN_DIR"
-log_event "Script gestartet: $SCRIPT_START_MS"
-log_event "Minecraft-Version: $MC_VERSION"
-
-log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
-log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
 
 update_startup_progress 68 "server"
 
@@ -411,6 +570,7 @@ if docker run --rm --name mc-server --cidfile "$CONTAINER_ID_FILE" \
   -e PLUGINS="https://download.geysermc.org/v2/projects/geyserpreview/versions/pr.7018/builds/453/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
   -e HANGAR_PROJECTS="ViaVersion:5.13.2,ViaBackwards:5.13.2,Chunky:1.5.120" \
   -e GENERATE_LOG4J2_CONFIG=TRUE \
+  -e LOG_LEVEL=info \
   -e ROLLING_LOG_MAX_FILES=2147483647 \
   -e LOG_FILE_FORMAT=json \
   itzg/minecraft-server:java25 2>&1 | while IFS= read -r line; do
@@ -452,26 +612,8 @@ if [[ "$DOCKER_STATUS" -ne 0 ]]; then
   exit "$DOCKER_STATUS"
 fi
 
-run_timed "Dateisystem synchronisieren" sync
-
 log_event "========== SERVER WIRD BEENDET =========="
-
-stop_log_watchers
-
-printf 'finished_at=%s\nexit_code=0\n' "$(date -Is)" >> "$METADATA_FILE"
-
-printf '\n[%s] Abschliessender Docker-Status\n' "$(date -Is)" >> "$DOCKER_LOG"
-docker ps -a --no-trunc >> "$DOCKER_LOG" 2>&1 || true
-
 log_event "Paper-Logs: /mnt/minecraft/logs/"
-log_event "Run-Logs vollständig gespeichert: $RUN_DIR"
+log_event "Run-Logs werden im EXIT-Cleanup gesichert: $RUN_DIR"
 
-sync
-
-RUN_FINALIZED=1
-restore_script_output
-sync
-
-umount /mnt/minecraft
-
-python3 /usr/local/bin/destroy-self.py
+exit 0
