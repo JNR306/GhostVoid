@@ -51,9 +51,9 @@ function updateProperty(
     throw new Error(`Eintrag ${key} fehlt oder ist nicht eindeutig.`);
   }
 
-  const escapedValue = value
-    .replace(/\\/g, "\\\\")
-    .replace(/^ +/, (spaces) => spaces.replace(/ /g, "\\ "));
+  const escapedValue = value.replace(/^ +/, (spaces) =>
+    spaces.replace(/ /g, "\\ "),
+  );
 
   lines[matches[0].index] = `${key}=${escapedValue}`;
 
