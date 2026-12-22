@@ -64,6 +64,12 @@ const SingleLineTextSchema = z
     message: "Der Text muss einzeilig sein.",
   });
 
+const ServerIconBase64Schema = z
+  .string()
+  .min(1)
+  .max(350000)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Ungültige Base64-Datei.");
+
 export const ServerPresentationResponseSchema = z.object({
   javaMotd: z.string(),
   bedrockServerName: z.string(),
@@ -75,12 +81,9 @@ export const ServerPresentationBodySchema = z.object({
   javaMotd: SingleLineTextSchema,
   bedrockServerName: SingleLineTextSchema,
   bedrockMotd: SingleLineTextSchema,
+  iconBase64: ServerIconBase64Schema.optional(),
 });
 
 export const ServerIconUploadBodySchema = z.object({
-  imageBase64: z
-    .string()
-    .min(1)
-    .max(350000)
-    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Ungültige Base64-Datei."),
+  imageBase64: ServerIconBase64Schema,
 });
