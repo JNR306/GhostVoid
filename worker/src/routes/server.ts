@@ -294,7 +294,11 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
                 ...serverTypePayload,
                 playerCount: players.playerCount,
                 maxPlayers: players.maxPlayers,
-                players: players.players,
+                // Older VMs return names only. Keep them usable during rollout;
+                // newly provisioned VMs also provide UUIDs for exact skin lookup.
+                players: players.players.map((player) =>
+                  typeof player === "string" ? { name: player } : player,
+                ),
               },
               200,
             );

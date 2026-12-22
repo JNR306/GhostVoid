@@ -16,10 +16,16 @@ export const HealthResponseSchema = z.object({
   ok: z.literal(true),
 });
 
+export const OnlinePlayerSchema = z.object({
+  name: z.string(),
+  uuid: z.string(),
+});
+
 export const PlayersResponseSchema = z.object({
   playerCount: z.number().int().nonnegative(),
   maxPlayers: z.number().int().positive(),
-  players: z.array(z.string()),
+  // Accept the previous name-only response while older VMs are still deployed.
+  players: z.array(z.union([OnlinePlayerSchema, z.string()])),
 });
 
 export const WhitelistEntrySchema = z.object({

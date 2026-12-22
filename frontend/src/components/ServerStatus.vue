@@ -9,18 +9,24 @@ import {
 
 type StartupStep = "preparation" | "setup" | "server";
 
+type OnlinePlayer = {
+  name: string;
+  uuid?: string;
+};
+
 const props = defineProps<{
   status: string;
   running: boolean;
   ready: boolean;
   playerCount: number | null;
   maxPlayers: number | null;
-  players: string[] | null;
+  players: OnlinePlayer[] | null;
   startupProgress: number;
   startupStep: StartupStep;
 }>();
 
 const expanded = ref(false);
+const unavailablePlayerHeads = ref<Set<string>>(new Set());
 
 const canExpand = computed(
   () => props.ready && props.players !== null,
@@ -112,6 +118,29 @@ function togglePlayers() {
   }
 }
 
+function playerHeadIdentifier(player: OnlinePlayer) {
+  return player.uuid || player.name;
+}
+
+function playerHeadUrl(player: OnlinePlayer) {
+  return `https://mc-heads.net/avatar/${encodeURIComponent(playerHeadIdentifier(player))}/32`;
+}
+
+function markPlayerHeadUnavailable(player: OnlinePlayer) {
+  const identifier = playerHeadIdentifier(player);
+
+  if (unavailablePlayerHeads.value.has(identifier)) return;
+
+  unavailablePlayerHeads.value = new Set([
+    ...unavailablePlayerHeads.value,
+    identifier,
+  ]);
+}
+
+function playerInitial(name: string) {
+  return name.trim().charAt(0).toUpperCase() || "?";
+}
+
 watch(
   starting,
   (isStarting) => {
@@ -139,6 +168,13 @@ watch(progressValue, (value, previous) => {
 watch(canExpand, (available) => {
   if (!available) expanded.value = false;
 });
+
+watch(
+  () => (props.players ?? []).map(playerHeadIdentifier).join(","),
+  () => {
+    unavailablePlayerHeads.value = new Set();
+  },
+);
 
 onMounted(() => {
   progressTimer = setInterval(animateProgress, 100);
@@ -239,9 +275,22 @@ onBeforeUnmount(() => {
       <ul v-else>
         <li
           v-for="player in (players ?? [])"
-          :key="player"
+          :key="player.uuid ?? player.name"
+          class="player-entry"
         >
-          {{ player }}
+          <img
+            v-if="!unavailablePlayerHeads.has(playerHeadIdentifier(player))"
+            class="player-head"
+            :src="playerHeadUrl(player)"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            @error="markPlayerHeadUnavailable(player)"
+          />
+          <span v-else class="player-head-fallback" aria-hidden="true">
+            {{ playerInitial(player.name) }}
+          </span>
+          <span class="player-name">{{ player.name }}</span>
         </li>
       </ul>
     </div>
@@ -396,14 +445,45 @@ onBeforeUnmount(() => {
 }
 
 .player-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
   padding: 0.55rem 0;
   font-size: 0.85rem;
   line-height: 1.3;
-  overflow-wrap: anywhere;
 }
 
 .player-list li + li {
   border-top: 2px solid var(--color-primary-border);
+}
+
+.player-head,
+.player-head-fallback {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-primary-border);
+  background: var(--color-disabled-bg);
+}
+
+.player-head {
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.player-head-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.player-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .empty {
