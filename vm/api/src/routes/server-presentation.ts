@@ -34,8 +34,6 @@ function readProperty(contents: string, key: string): string {
   const separator = matches[0].indexOf("=");
   const value = matches[0].slice(separator + 1);
 
-  // Nur die für unsere gespeicherten Werte verwendete Backslash-Escapierung
-  // zurücknehmen. Insbesondere bleibt ein eingegebenes "\n" ein "\n".
   return value.replace(/\\\\/g, "\\");
 }
 
@@ -73,7 +71,9 @@ function getYamlSectionRange(
     .filter(({ line }) => sectionPattern.test(line));
 
   if (sectionMatches.length !== 1) {
-    throw new Error(`Geyser-Abschnitt ${section} fehlt oder ist nicht eindeutig.`);
+    throw new Error(
+      `Geyser-Abschnitt ${section} fehlt oder ist nicht eindeutig.`,
+    );
   }
 
   const start = sectionMatches[0].index + 1;
@@ -201,48 +201,6 @@ async function readServerPresentation() {
   };
 }
 
-async function saveServerPresentation(values: {
-  javaMotd: string;
-  bedrockServerName: string;
-  bedrockMotd: string;
-}) {
-  const [properties, geyserConfig] = await Promise.all([
-    readFile(serverPropertiesPath, "utf8"),
-    readFile(geyserConfigPath, "utf8"),
-  ]);
-
-  const updatedProperties = updateProperty(
-    properties,
-    "motd",
-    values.javaMotd,
-  );
-
-  let updatedGeyserConfig = updateYamlValue(
-    geyserConfig,
-    "motd",
-    "primary-motd",
-    values.bedrockMotd,
-  );
-
-  updatedGeyserConfig = updateYamlValue(
-    updatedGeyserConfig,
-    "motd",
-    "passthrough-motd",
-    "false",
-    false,
-  );
-
-  updatedGeyserConfig = updateYamlValue(
-    updatedGeyserConfig,
-    "gameplay",
-    "server-name",
-    values.bedrockServerName,
-  );
-
-  await writeFile(serverPropertiesPath, updatedProperties, "utf8");
-  await writeFile(geyserConfigPath, updatedGeyserConfig, "utf8");
-}
-
 function decodeAndValidateIcon(imageBase64: string): Buffer {
   const image = Buffer.from(imageBase64, "base64");
 
@@ -279,6 +237,55 @@ function decodeAndValidateIcon(imageBase64: string): Buffer {
   return image;
 }
 
+async function saveServerPresentation(
+  values: {
+    javaMotd: string;
+    bedrockServerName: string;
+    bedrockMotd: string;
+  },
+  icon: Buffer | null,
+) {
+  const [properties, geyserConfig] = await Promise.all([
+    readFile(serverPropertiesPath, "utf8"),
+    readFile(geyserConfigPath, "utf8"),
+  ]);
+
+  const updatedProperties = updateProperty(
+    properties,
+    "motd",
+    values.javaMotd,
+  );
+
+  let updatedGeyserConfig = updateYamlValue(
+    geyserConfig,
+    "motd",
+    "primary-motd",
+    values.bedrockMotd,
+  );
+
+  updatedGeyserConfig = updateYamlValue(
+    updatedGeyserConfig,
+    "motd",
+    "passthrough-motd",
+    "false",
+    false,
+  );
+
+  updatedGeyserConfig = updateYamlValue(
+    updatedGeyserConfig,
+    "gameplay",
+    "server-name",
+    values.bedrockServerName,
+  );
+
+  await writeFile(serverPropertiesPath, updatedProperties, "utf8");
+  await writeFile(geyserConfigPath, updatedGeyserConfig, "utf8");
+
+  if (icon) {
+    await writeFile(serverIconPath, icon);
+  }
+}
+
 export const serverPresentationApp = new OpenAPIHono<{
   Bindings: HttpBindings;
 }>()
@@ -293,7 +300,10 @@ export const serverPresentationApp = new OpenAPIHono<{
       return c.json(await readServerPresentation(), 200);
     } catch {
       return c.json(
-        { error: "Serverkonfiguration oder persistentes Volume nicht verfügbar" },
+        {
+          error:
+            "Serverkonfiguration oder persistentes Volume nicht verfügbar",
+        },
         503,
       );
     }
@@ -306,9 +316,26 @@ export const serverPresentationApp = new OpenAPIHono<{
     }
 
     const values = c.req.valid("json");
+    let icon: Buffer | null = null;
+
+    if (values.iconBase64 !== undefined) {
+      try {
+        icon = decodeAndValidateIcon(values.iconBase64);
+      } catch (error) {
+        return c.json(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Ungültiges Server-Icon",
+          },
+          400,
+        );
+      }
+    }
 
     try {
-      await saveServerPresentation(values);
+      await saveServerPresentation(values, icon);
       return c.json({ ok: true as const }, 200);
     } catch {
       return c.json(

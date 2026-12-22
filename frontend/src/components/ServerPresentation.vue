@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api, parseError } from "../api/client";
 import BaseButton from "./BaseButton.vue";
 import BaseInput from "./BaseInput.vue";
@@ -13,6 +13,7 @@ const javaMotd = ref("");
 const bedrockServerName = ref("");
 const bedrockMotd = ref("");
 const serverIcon = ref<string | null>(null);
+const pendingServerIcon = ref<string | null>(null);
 
 const loading = ref(false);
 const saving = ref(false);
@@ -24,10 +25,10 @@ const message = ref("");
 
 const iconInput = ref<HTMLInputElement | null>(null);
 
-const serverIconUrl = () =>
-  serverIcon.value
-    ? `data:image/png;base64,${serverIcon.value}`
-    : null;
+const serverIconUrl = computed(() => {
+  const icon = pendingServerIcon.value ?? serverIcon.value;
+  return icon ? `data:image/png;base64,${icon}` : null;
+});
 
 async function loadSettings() {
   loading.value = true;
@@ -76,6 +77,9 @@ async function saveSettings() {
         javaMotd: javaMotd.value,
         bedrockServerName: bedrockServerName.value,
         bedrockMotd: bedrockMotd.value,
+        ...(pendingServerIcon.value !== null
+          ? { iconBase64: pendingServerIcon.value }
+          : {}),
       },
     });
 
@@ -85,6 +89,11 @@ async function saveSettings() {
         "Serverdarstellung konnte nicht gespeichert werden",
       );
       return;
+    }
+
+    if (pendingServerIcon.value !== null) {
+      serverIcon.value = pendingServerIcon.value;
+      pendingServerIcon.value = null;
     }
 
     message.value =
@@ -153,26 +162,11 @@ async function handleIconChange(event: Event) {
       return;
     }
 
-    const imageBase64 = dataUrl.slice(prefix.length);
-
-    const res = await api["server-presentation"].icon.$post({
-      header: {},
-      json: { imageBase64 },
-    });
-
-    if (!res.ok) {
-      error.value = await parseError(
-        res,
-        "Server-Icon konnte nicht gespeichert werden",
-      );
-      return;
-    }
-
-    serverIcon.value = imageBase64;
+    pendingServerIcon.value = dataUrl.slice(prefix.length);
     message.value =
-      "SERVER-ICON GESPEICHERT. SICHTBAR BEIM NÄCHSTEN SERVERSTART.";
+      "ICON AUSGEWÄHLT. MIT SPEICHERN ÜBERNEHMEN.";
   } catch {
-    error.value = "Server-Icon konnte nicht gespeichert werden.";
+    error.value = "Datei konnte nicht gelesen werden.";
   } finally {
     iconUploading.value = false;
   }
@@ -251,8 +245,8 @@ onMounted(() => {
 
           <div class="icon-row">
             <img
-              v-if="serverIconUrl()"
-              :src="serverIconUrl()!"
+              v-if="serverIconUrl"
+              :src="serverIconUrl"
               alt="Aktuelles Server-Icon"
               class="server-icon"
             />
