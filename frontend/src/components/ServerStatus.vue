@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import {
   computed,
@@ -214,6 +215,34 @@ onBeforeUnmount(() => {
       aria-controls="server-player-list"
       @click="togglePlayers"
     >
+      <span
+        v-if="ready && !expanded && players?.length"
+        class="players-preview"
+        aria-hidden="true"
+      >
+        <template
+          v-for="(player, index) in players.slice(0, 3)"
+          :key="player.uuid ?? player.name"
+        >
+          <img
+            v-if="!unavailablePlayerHeads.has(playerHeadIdentifier(player))"
+            class="player-preview-head"
+            :src="playerHeadUrl(player)"
+            alt=""
+            decoding="async"
+            :style="{ zIndex: index + 1 }"
+            @error="markPlayerHeadUnavailable(player)"
+          />
+          <span
+            v-else
+            class="player-preview-head player-preview-fallback"
+            :style="{ zIndex: index + 1 }"
+          >
+            {{ playerInitial(player.name) }}
+          </span>
+        </template>
+      </span>
+
       <span class="status-label">
         <span class="status-label-content">
           {{ starting ? progressLabel : status }}
@@ -357,6 +386,39 @@ onBeforeUnmount(() => {
 
 .status-header:not(:disabled) {
   cursor: pointer;
+}
+
+/* Collapsed player avatar group */
+.players-preview {
+  grid-column: 1;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  padding-left: 2px;
+}
+
+.player-preview-head {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-primary-border);
+  background: var(--color-primary-bg);
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.players-preview > * + * {
+  margin-left: -8px;
+}
+
+.player-preview-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .status-label {
