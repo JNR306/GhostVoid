@@ -264,16 +264,6 @@ trap 'exit 129' HUP
 
 source /etc/mc-config.env
 
-# Configure a small, persistent host swap reserve before Docker starts.
-SWAP_SETUP_SCRIPT="/opt/ghostvoid-vm/scripts/setup-swap.sh"
-if [[ ! -x "$SWAP_SETUP_SCRIPT" ]]; then
-  log_event "FEHLER: Swap-Setup-Skript fehlt: $SWAP_SETUP_SCRIPT"
-  exit 1
-fi
-
-log_event "========== HOST-SWAP SETUP =========="
-"$SWAP_SETUP_SCRIPT"
-
 mkdir -p /mnt/minecraft
 mountpoint -q /mnt/minecraft || mount -o discard,defaults "/dev/disk/by-id/scsi-0HC_Volume_${VOLUME_ID}" /mnt/minecraft
 
@@ -299,21 +289,25 @@ CONTAINER_ID_FILE="${RUN_DIR}/container.id"
 case "$MC_MEMORY" in
   2000M)
     DOCKER_MEMORY_LIMIT="2560m"
-    DOCKER_MEMORY_SWAP_LIMIT="3072m"
+    DOCKER_MEMORY_SWAP_LIMIT_WITH_RESERVE="3072m"
     ;;
   5G)
     DOCKER_MEMORY_LIMIT="6400m"
-    DOCKER_MEMORY_SWAP_LIMIT="6912m"
+    DOCKER_MEMORY_SWAP_LIMIT_WITH_RESERVE="6912m"
     ;;
   11G)
     DOCKER_MEMORY_LIMIT="14080m"
-    DOCKER_MEMORY_SWAP_LIMIT="14592m"
+    DOCKER_MEMORY_SWAP_LIMIT_WITH_RESERVE="14592m"
     ;;
   *)
     log_event "FEHLER: Unbekanntes MC_MEMORY-Profil '$MC_MEMORY'. Docker-Start wird verweigert."
     exit 1
     ;;
 esac
+
+DOCKER_MEMORY_SWAP_LIMIT="$DOCKER_MEMORY_LIMIT"
+HOST_SWAP_ACTIVE=0
+SWAP_SETUP_RESULT="not-run"
 
 {
   printf 'run_id=%s\n' "$(basename "$RUN_DIR")"
@@ -323,7 +317,6 @@ esac
   printf 'minecraft_version=%s\n' "$MC_VERSION"
   printf 'memory=%s\n' "$MC_MEMORY"
   printf 'docker_memory_limit=%s\n' "$DOCKER_MEMORY_LIMIT"
-  printf 'docker_memory_swap_limit=%s\n' "$DOCKER_MEMORY_SWAP_LIMIT"
   printf 'docker_image=%s\n' 'itzg/minecraft-server:java25'
   printf 'paper_channel=%s\n' 'experimental'
   printf 'paper_build=%s\n' '73'
@@ -345,10 +338,52 @@ log_event "Script gestartet: $SCRIPT_START_MS"
 log_event "Minecraft-Version: $MC_VERSION"
 log_event "Java-Heap: $MC_MEMORY"
 log_event "Docker-Speicherlimit: $DOCKER_MEMORY_LIMIT"
-log_event "Docker-Speicherlimit inklusive Swap: $DOCKER_MEMORY_SWAP_LIMIT"
+log_event "Docker-Swap-Fallback-Limit (ohne Host-Swap): $DOCKER_MEMORY_SWAP_LIMIT"
 
 log_duration "VM-Scriptstart bis Volume-Mount" "$SCRIPT_START_MS" "$MOUNT_END_MS"
 log_duration "Volume mounten" "$MOUNT_START_MS" "$MOUNT_END_MS"
+
+log_event "========== HOST-SWAP SETUP =========="
+SWAP_SETUP_SCRIPT="/opt/ghostvoid-vm/scripts/setup-swap.sh"
+
+if [[ -f "$SWAP_SETUP_SCRIPT" ]]; then
+  # Run through bash so an archive that lost the executable bit still works.
+  if bash "$SWAP_SETUP_SCRIPT"; then
+    SWAP_SETUP_RESULT="success"
+    log_event "Swap-Setup-Skript erfolgreich abgeschlossen."
+  else
+    SWAP_SETUP_STATUS=$?
+    SWAP_SETUP_RESULT="failed:${SWAP_SETUP_STATUS}"
+    log_event "WARNUNG: Swap-Setup fehlgeschlagen (Exit-Code ${SWAP_SETUP_STATUS}); Minecraft startet ohne zusätzliche Swap-Reserve weiter."
+  fi
+else
+  SWAP_SETUP_RESULT="missing"
+  log_event "WARNUNG: Swap-Setup-Skript fehlt: $SWAP_SETUP_SCRIPT. Minecraft startet ohne zusätzliche Swap-Reserve weiter."
+fi
+
+SYSCTL_SWAPPINESS=$(sysctl -n vm.swappiness 2>/dev/null || printf 'unknown')
+ACTIVE_SWAP_NAMES=$(swapon --noheadings --show=NAME 2>/dev/null || true)
+
+if [[ "$SWAP_SETUP_RESULT" == "success" ]] &&
+   [[ -n "$ACTIVE_SWAP_NAMES" ]] &&
+   [[ "$SYSCTL_SWAPPINESS" == "1" ]]; then
+  HOST_SWAP_ACTIVE=1
+  DOCKER_MEMORY_SWAP_LIMIT="$DOCKER_MEMORY_SWAP_LIMIT_WITH_RESERVE"
+  log_event "Host-Swap aktiv und swappiness=1 bestätigt; Minecraft erhält maximal 512 MiB zusätzlichen Swap."
+else
+  HOST_SWAP_ACTIVE=0
+  DOCKER_MEMORY_SWAP_LIMIT="$DOCKER_MEMORY_LIMIT"
+  log_event "Host-Swap-Setup nicht vollständig bestätigt; Container-Swap bleibt deaktiviert. RAM-Limit bleibt aktiv."
+fi
+
+{
+  printf 'host_swap_active=%s\n' "$HOST_SWAP_ACTIVE"
+  printf 'swap_setup_result=%s\n' "$SWAP_SETUP_RESULT"
+  printf 'docker_memory_swap_limit=%s\n' "$DOCKER_MEMORY_SWAP_LIMIT"
+} >> "$METADATA_FILE"
+
+log_event "Finales Docker-RAM-Limit: $DOCKER_MEMORY_LIMIT"
+log_event "Finales Docker-RAM-plus-Swap-Limit: $DOCKER_MEMORY_SWAP_LIMIT"
 
 update_startup_progress() {
   local progress="$1"
