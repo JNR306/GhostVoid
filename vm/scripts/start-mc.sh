@@ -632,7 +632,7 @@ if docker run --rm --name mc-server --cidfile "$CONTAINER_ID_FILE" \
   -e AUTOSTOP_TIMEOUT_EST="${AUTOSTOP_EST}" \
   -e PLUGINS="https://download.geysermc.org/v2/projects/geyserpreview/versions/pr.7018/builds/453/downloads/spigot,https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot" \
   -e HANGAR_PROJECTS="ViaVersion:5.13.2,ViaBackwards:5.13.2,Chunky:1.5.120" \
-  -e GENERATE_LOG4J2_CONFIG=TRUE \
+  -e GENERATE_LOG4J2_CONFIG=true \
   -e LOG_LEVEL=info \
   -e ROLLING_LOG_MAX_FILES=2147483647 \
   -e LOG_FILE_FORMAT=json \
@@ -652,7 +652,7 @@ if docker run --rm --name mc-server --cidfile "$CONTAINER_ID_FILE" \
          [[ "$line" == *"Preparing spawn area"* ]]; then
       update_startup_progress 98 "server"
 
-    elif [[ "$line" == *"Done ("* ]]; then
+    elif [[ "$line" == *'Done ('*'For help, type "help"'* ]]; then
       log_event "========== PAPER BEREIT =========="
       update_startup_progress 99 "server"
     fi
