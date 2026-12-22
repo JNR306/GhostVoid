@@ -38,6 +38,10 @@ function handleAdd() {
 }
 
 function handleRemove(entry: WhitelistEntry) {
+  if (!window.confirm(`${entry.name} wirklich von der Whitelist entfernen?`)) {
+    return;
+  }
+
   emit(
     "remove",
     entry.type === "bedrock"
