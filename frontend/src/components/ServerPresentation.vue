@@ -263,7 +263,6 @@ onMounted(() => {
 
             <div class="icon-action">
               <BaseButton
-                compact
                 type="button"
                 :disabled="loading || !loaded || iconUploading"
                 @click="chooseIcon"
@@ -444,7 +443,7 @@ onMounted(() => {
 
 .icon-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 48px minmax(0, 1fr);
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
@@ -452,8 +451,9 @@ onMounted(() => {
 
 .server-icon {
   display: block;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
   border: 2px solid var(--color-input-border);
   object-fit: cover;
   image-rendering: pixelated;
@@ -466,11 +466,14 @@ onMounted(() => {
 }
 
 .icon-action {
+  display: flex;
   min-width: 0;
 }
 
 .icon-action :deep(button) {
-  height: 40px;
+  width: 100%;
+  height: 48px;
+  box-sizing: border-box;
 }
 
 .info,
