@@ -1,4 +1,4 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 
 import {
   AutoStopBodySchema,
@@ -473,6 +473,66 @@ export const getVersionRoute = createRoute({
     },
     401: {
       description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+const VmUpdateBodySchema = z.object({
+  releaseUrl: z
+    .string()
+    .url()
+    .refine((value) => value.startsWith("https://"), {
+      message: "Die Release-URL muss HTTPS verwenden.",
+    }),
+});
+
+export const updateRoute = createRoute({
+  method: "post",
+  path: "/update",
+  tags: ["System"],
+  summary: "Neues VM-Release herunterladen und installieren",
+  request: {
+    headers: PinHeaderSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: VmUpdateBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    202: {
+      description: "VM-Update wurde gestartet",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Ungültige Release-URL",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Update konnte nicht gestartet werden",
       content: {
         "application/json": {
           schema: ErrorSchema,

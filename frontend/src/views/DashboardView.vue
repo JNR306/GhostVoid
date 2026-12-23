@@ -82,7 +82,14 @@ const buildDirty =
 const versionInfo = ref<VersionInfo | null>(null);
 const versionLoading = ref(false);
 
+const vmUpdateLoading = ref(false);
+const vmUpdatePending = ref(false);
+const vmUpdateError = ref("");
+
+const VM_UPDATE_TIMEOUT_MS = 120_000;
+
 let lastVersionLoad = 0;
+let vmUpdateStartedAt = 0;
 let timer: ReturnType<typeof setInterval>;
 
 const startAtDate = computed(() => {
@@ -135,15 +142,33 @@ const showVmVersion = computed(
     !!vmCommit.value,
 );
 
+const showVmUpdateButton = computed(() => {
+  const worker = versionInfo.value?.workerCommit?.trim();
+  const vm = versionInfo.value?.vmCommit?.trim();
+
+  if (
+    !isAdmin.value ||
+    versionInfo.value?.vmStatus !== "online" ||
+    !worker ||
+    !vm ||
+    worker.toLowerCase() === "unknown" ||
+    vm.toLowerCase() === "unknown"
+  ) {
+    return false;
+  }
+
+  return shortCommit(worker).toLowerCase() !== shortCommit(vm).toLowerCase();
+});
+
 watch(activeServerType, (serverType) => {
   selectedServerType.value = serverType ?? "cx23";
 });
 
-async function loadVersionInfo() {
+async function loadVersionInfo(force = false) {
   if (
     !isAdmin.value ||
     versionLoading.value ||
-    Date.now() - lastVersionLoad < 30_000
+    (!force && Date.now() - lastVersionLoad < 30_000)
   ) {
     return;
   }
@@ -161,7 +186,19 @@ async function loadVersionInfo() {
       return;
     }
 
-    versionInfo.value = await res.json();
+    const nextVersionInfo = await res.json();
+    versionInfo.value = nextVersionInfo;
+
+    if (
+      vmUpdatePending.value &&
+      nextVersionInfo.vmStatus === "online" &&
+      nextVersionInfo.workerCommit &&
+      nextVersionInfo.vmCommit &&
+      shortCommit(nextVersionInfo.workerCommit).toLowerCase() ===
+        shortCommit(nextVersionInfo.vmCommit).toLowerCase()
+    ) {
+      vmUpdatePending.value = false;
+    }
   } catch {
     versionInfo.value = null;
   } finally {
@@ -173,9 +210,53 @@ function shortCommit(commit: string) {
   return commit.length > 7 ? commit.slice(0, 7) : commit;
 }
 
+async function updateVm() {
+  if (
+    !showVmUpdateButton.value ||
+    vmUpdateLoading.value ||
+    vmUpdatePending.value
+  ) {
+    return;
+  }
+
+  vmUpdateLoading.value = true;
+  vmUpdateError.value = "";
+
+  try {
+    const res = await api.vm.update.$post({
+      header: {},
+    });
+
+    if (!res.ok) {
+      const result = await res.json();
+
+      vmUpdateError.value =
+        "error" in result && typeof result.error === "string"
+          ? result.error
+          : "VM-Update konnte nicht gestartet werden.";
+
+      return;
+    }
+
+    await res.json();
+
+    vmUpdatePending.value = true;
+    vmUpdateStartedAt = Date.now();
+
+    lastVersionLoad = 0;
+    void loadVersionInfo(true);
+  } catch {
+    vmUpdateError.value = "VM-Update konnte nicht gestartet werden.";
+  } finally {
+    vmUpdateLoading.value = false;
+  }
+}
+
 function handleLogout() {
   resetState();
   versionInfo.value = null;
+  vmUpdatePending.value = false;
+  vmUpdateError.value = "";
   logout();
   router.replace({ name: "login" });
 }
@@ -198,7 +279,17 @@ onMounted(() => {
 
     if (isAdmin.value && pin.value) {
       void login(pin.value);
-      void loadVersionInfo();
+
+      if (
+        vmUpdatePending.value &&
+        Date.now() - vmUpdateStartedAt > VM_UPDATE_TIMEOUT_MS
+      ) {
+        vmUpdatePending.value = false;
+        vmUpdateError.value =
+          "Das VM-Update konnte nicht bestätigt werden. Bitte den VM-Status prüfen.";
+      }
+
+      void loadVersionInfo(vmUpdatePending.value);
     }
   }, 4000);
 });
@@ -240,6 +331,23 @@ onUnmounted(() => {
           </code>
         </div>
       </div>
+
+      <BaseButton
+        v-if="showVmUpdateButton"
+        type="button"
+        :disabled="vmUpdateLoading || vmUpdatePending"
+        @click="updateVm"
+      >
+        {{
+          vmUpdateLoading
+            ? "UPDATE STARTET..."
+            : vmUpdatePending
+              ? "UPDATE LÄUFT..."
+              : "UPDATE VM"
+        }}
+      </BaseButton>
+
+      <p v-if="vmUpdateError">{{ vmUpdateError }}</p>
 
       <form @submit.prevent="handleStart">
         <ServerStatus
