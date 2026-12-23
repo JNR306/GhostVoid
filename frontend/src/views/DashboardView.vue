@@ -340,7 +340,7 @@ onUnmounted(() => {
       >
         {{
           vmUpdateLoading
-            ? "UPDATE WIRD GESTARTET..."
+            ? "UPDATE STARTET..."
             : vmUpdatePending
               ? "UPDATE LÄUFT..."
               : "UPDATE VM"
