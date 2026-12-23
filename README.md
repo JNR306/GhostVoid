@@ -1,4 +1,12 @@
-# GhostVoid
+<div align="center">
+
+  <img width="100" height="100" alt="GhostVoid_Icon" src="https://github.com/user-attachments/assets/d5a2f52e-38e5-47b9-ab7c-97cbc848fddc" />
+  
+  # GhostVoid
+  **Minecraft Server Management**
+</div>
+
+## About
 
 Ghostvoid is a self-hosted Minecraft server platform with a web-based dashboard for managing an on-demand Minecraft server hosted on Hetzner Cloud.
 
