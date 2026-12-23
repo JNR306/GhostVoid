@@ -171,3 +171,9 @@ export const ServerPresentationBodySchema = z.object({
 export const ServerIconUploadBodySchema = z.object({
   imageBase64: ServerIconBase64Schema,
 });
+
+export const VersionResponseSchema = z.object({
+  workerCommit: z.string(),
+  vmCommit: z.string().nullable(),
+  vmStatus: z.enum(["offline", "starting", "online", "unavailable"]),
+});

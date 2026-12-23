@@ -16,6 +16,7 @@ import {
   StartResponseSchema,
   StatusResponseSchema,
   StopResponseSchema,
+  VersionResponseSchema,
   VolumeStorageResponseSchema,
   WhitelistEditBodySchema,
   WhitelistResponseSchema,
@@ -592,6 +593,34 @@ export const uploadServerIconRoute = createRoute({
   },
 });
 
+export const versionRoute = createRoute({
+  method: "get",
+  path: "/version",
+  tags: ["Admin"],
+  summary: "Laufende Commit-Versionen von Worker und VM laden",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "Build-Versionen",
+      content: {
+        "application/json": {
+          schema: VersionResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
 const contractApp = new OpenAPIHono()
   .openapi(authRoute, (() => {}) as any)
   .openapi(statusRoute, (() => {}) as any)
@@ -605,6 +634,7 @@ const contractApp = new OpenAPIHono()
   .openapi(postWhitelistRoute, (() => {}) as any)
   .openapi(getServerPresentationRoute, (() => {}) as any)
   .openapi(setServerPresentationRoute, (() => {}) as any)
-  .openapi(uploadServerIconRoute, (() => {}) as any);
+  .openapi(uploadServerIconRoute, (() => {}) as any)
+  .openapi(versionRoute, (() => {}) as any);
 
 export type AppType = typeof contractApp;

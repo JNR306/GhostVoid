@@ -12,6 +12,7 @@ import {
   ServerPresentationBodySchema,
   ServerPresentationResponseSchema,
   StorageResponseSchema,
+  VmVersionResponseSchema,
   WhitelistEditBodySchema,
   WhitelistResponseSchema,
 } from "./schemas.js";
@@ -444,6 +445,34 @@ export const uploadServerIconRoute = createRoute({
     },
     503: {
       description: "Server-Icon konnte nicht gespeichert werden",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
+export const getVersionRoute = createRoute({
+  method: "get",
+  path: "/version",
+  tags: ["System"],
+  summary: "Commit-Version des laufenden VM-Releases laden",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    200: {
+      description: "VM-Release-Version",
+      content: {
+        "application/json": {
+          schema: VmVersionResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
       content: {
         "application/json": {
           schema: ErrorSchema,

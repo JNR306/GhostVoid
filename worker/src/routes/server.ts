@@ -16,12 +16,14 @@ import {
   PlayersResponseSchema,
   ServerPresentationResponseSchema as VmServerPresentationResponseSchema,
   StorageResponseSchema,
+  VmVersionResponseSchema,
 } from "../../../contracts/vm-api/src/schemas";
 
 import {
   getPlayersRoute as vmGetPlayersRoute,
   getServerPresentationRoute as vmGetServerPresentationRoute,
   getStorageRoute as vmGetStorageRoute,
+  getVersionRoute as vmGetVersionRoute,
   stopRoute as vmStopRoute,
   setServerPresentationRoute as vmSetServerPresentationRoute,
   uploadServerIconRoute as vmUploadServerIconRoute,
@@ -35,6 +37,7 @@ import {
   statusRoute,
   stopRoute,
   uploadServerIconRoute,
+  versionRoute,
   volumeStorageRoute,
 } from "../../../contracts/dashboard-api/src/routes";
 
@@ -78,6 +81,10 @@ type HetznerPricingResponse = {
 type ServerTypePricing = {
   currency: string | null;
   price24h: Partial<Record<McServerType, number>>;
+};
+
+type VersionEnvironment = McEnv & {
+  WORKER_BUILD_COMMIT?: string;
 };
 
 async function getServerTypeAvailability(
@@ -245,6 +252,66 @@ async function checkServerPresentationAvailability(
 export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
   .route("/", autoStopApp)
 
+  .openapi(versionRoute, async (c) => {
+    c.header("Cache-Control", "no-store");
+
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const workerCommit =
+      (c.env as VersionEnvironment).WORKER_BUILD_COMMIT || "unknown";
+
+    let vmCommit: string | null = null;
+    let vmStatus: "offline" | "starting" | "online" | "unavailable" =
+      "unavailable";
+
+    try {
+      const server = await getServer(c.env.HCLOUD_TOKEN);
+
+      if (server === undefined) {
+        vmStatus = "unavailable";
+      } else if (!server) {
+        vmStatus = "offline";
+      } else if (server.status !== "running") {
+        vmStatus = "starting";
+      } else if (!c.env.CF_RECORD_NAME) {
+        vmStatus = "unavailable";
+      } else {
+        const response = await requestVmApi(
+          c.env,
+          vmGetVersionRoute.path,
+          { timeoutMs: 4000 },
+        );
+
+        if (response.ok) {
+          const version = await parseVmApiJson(
+            response,
+            VmVersionResponseSchema,
+          );
+
+          if (version) {
+            vmCommit = version.commit;
+            vmStatus = "online";
+          }
+        }
+      }
+    } catch {
+      vmStatus = "unavailable";
+    }
+
+    return c.json(
+      {
+        workerCommit,
+        vmCommit,
+        vmStatus,
+      },
+      200,
+    );
+  })
+
   .openapi(serverTypesRoute, async (c) => {
     c.header("Cache-Control", "no-store");
 
@@ -355,11 +422,7 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
                 ...serverTypePayload,
                 playerCount: players.playerCount,
                 maxPlayers: players.maxPlayers,
-                // Older VMs return names only. Keep them usable during rollout;
-                // newly provisioned VMs also provide UUIDs for exact skin lookup.
-                players: players.players.map((player) =>
-                  typeof player === "string" ? { name: player } : player,
-                ),
+                players: players.players,
               },
               200,
             );

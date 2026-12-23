@@ -14,11 +14,11 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build && pnpm run type-check:vm-api",
     "type-check:vm-api": "tsc --noEmit -p tsconfig.vm.json",
-    "build:vm-api": "esbuild vm/api/src/index.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/vm-api/index.mjs",
+    "build:vm-api": "esbuild vm/api/src/index.ts --bundle --platform=node --format=esm --target=node24 --define:process.env.VM_RELEASE_COMMIT=\\\"$(git rev-parse HEAD 2>/dev/null || echo unknown)\\\" --outfile=dist/vm-api/index.mjs",
     "build:vm-release": "bash scripts/build-vm-release.sh",
     "start:vm-api": "node dist/vm-api/index.mjs",
     "dev:vm-api": "pnpm run build:vm-api && pnpm run start:vm-api",
-    "deploy": "pnpm run build && wrangler deploy",
+    "deploy": "pnpm run build && wrangler deploy --var WORKER_BUILD_COMMIT:$(git rev-parse HEAD 2>/dev/null || echo unknown)",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../composables/useAuth";
 import { useServer } from "../composables/useServer";
+import { api } from "../api/client";
 import ServerStatus from "../components/ServerStatus.vue";
 import VolumeStorage from "../components/VolumeStorage.vue";
 import WhitelistManager from "../components/WhitelistManager.vue";
@@ -10,6 +11,8 @@ import ServerTypeSelect from "../components/ServerTypeSelect.vue";
 import ServerPresentation from "../components/ServerPresentation.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseSpinner from "../components/BaseSpinner.vue";
+
+declare const __BUILD_COMMIT__: string;
 
 type ServerType =
   | "cx23"
@@ -22,8 +25,15 @@ type ServerType =
   | "cpx32"
   | "cpx42";
 
+type VersionInfo = {
+  workerCommit: string;
+  vmCommit: string | null;
+  vmStatus: "offline" | "starting" | "online" | "unavailable";
+};
+
 const router = useRouter();
 const { isAdmin, logout, pin, login, outageMode, serverStartAt } = useAuth();
+
 const {
   status,
   running,
@@ -62,6 +72,15 @@ const isTestingEnvironment = import.meta.env.VITE_APP_ENV === "testing";
 const selectedServerType = ref<ServerType>("cx23");
 const now = ref(Date.now());
 
+const buildCommit =
+  typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
+
+const versionInfo = ref<VersionInfo | null>(null);
+const versionLoading = ref(false);
+
+let lastVersionLoad = 0;
+let timer: ReturnType<typeof setInterval>;
+
 const startAtDate = computed(() => {
   if (!serverStartAt.value) return null;
 
@@ -80,21 +99,77 @@ const startAtText = computed(() => {
     dateStyle: "long",
     timeStyle: "short",
     timeZone: "Europe/Berlin",
-  }).format(startAtDate.value).toLocaleUpperCase("de-DE");
+  })
+    .format(startAtDate.value)
+    .toLocaleUpperCase("de-DE");
 });
 
 const showAdminBanner = computed(
   () => isAdmin.value && (outageMode.value || startRestrictionActive.value),
 );
 
+const showVersionRow = computed(
+  () => isTestingEnvironment || isAdmin.value,
+);
+
+const vmCommit = computed(() => {
+  const commit = versionInfo.value?.vmCommit;
+
+  if (!commit || commit.toLowerCase() === "unknown") {
+    return "";
+  }
+
+  return commit.length > 7 ? commit.slice(0, 7).toUpperCase() : commit.toUpperCase();
+});
+
+const showVmVersion = computed(
+  () =>
+    isAdmin.value &&
+    versionInfo.value?.vmStatus !== "offline" &&
+    !!vmCommit.value,
+);
+
 watch(activeServerType, (serverType) => {
   selectedServerType.value = serverType ?? "cx23";
 });
 
-let timer: ReturnType<typeof setInterval>;
+async function loadVersionInfo() {
+  if (
+    !isAdmin.value ||
+    versionLoading.value ||
+    Date.now() - lastVersionLoad < 30_000
+  ) {
+    return;
+  }
+
+  versionLoading.value = true;
+  lastVersionLoad = Date.now();
+
+  try {
+    const res = await api.version.$get({
+      header: {},
+    });
+
+    if (!res.ok) {
+      versionInfo.value = null;
+      return;
+    }
+
+    versionInfo.value = await res.json();
+  } catch {
+    versionInfo.value = null;
+  } finally {
+    versionLoading.value = false;
+  }
+}
+
+function shortCommit(commit: string) {
+  return commit.length > 7 ? commit.slice(0, 7) : commit;
+}
 
 function handleLogout() {
   resetState();
+  versionInfo.value = null;
   logout();
   router.replace({ name: "login" });
 }
@@ -108,6 +183,7 @@ onMounted(() => {
 
   if (isAdmin.value) {
     void loadServerTypes();
+    void loadVersionInfo();
   }
 
   timer = setInterval(() => {
@@ -116,6 +192,7 @@ onMounted(() => {
 
     if (isAdmin.value && pin.value) {
       void login(pin.value);
+      void loadVersionInfo();
     }
   }, 4000);
 });
@@ -133,125 +210,128 @@ onUnmounted(() => {
     </span>
   </div>
 
-  <div
-    v-if="initializing"
-    class="loading-wrap"
-    :class="{ 'with-admin-banner': showAdminBanner }"
-  >
-    <div v-if="isTestingEnvironment" class="environment-label">
-      TESTUMGEBUNG
-    </div>
-    <BaseSpinner />
-  </div>
+  <div class="dashboard-content">
+    <div v-if="showVersionRow" class="build-info">
+      <div class="build-info-left">
+        <code :title="buildCommit">
+          {{ shortCommit(buildCommit).toUpperCase() }}
+        </code>
+      </div>
 
-  <form
-    v-else
-    :class="{ 'with-admin-banner': showAdminBanner }"
-    @submit.prevent="handleStart"
-  >
-    <div v-if="isTestingEnvironment" class="environment-label">
-      TESTUMGEBUNG
-    </div>
+      <span v-if="isTestingEnvironment" class="build-info-center">
+        BETA
+      </span>
 
-    <ServerStatus
-      :status="status"
-      :running="running"
-      :ready="ready"
-      :player-count="playerCount"
-      :max-players="maxPlayers"
-      :players="players"
-      :startup-progress="startupProgress"
-      :startup-step="startupStep"
-    />
-
-    <VolumeStorage
-      v-if="isAdmin && ready"
-      :storage="volumeStorage"
-      :loading="volumeStorageLoading"
-      :error="volumeStorageError"
-    />
-
-    <div v-if="isAdmin && running" class="auto-stop-control">
-      <BaseButton
-        type="button"
-        :disabled="!ready || skipAutoStop === null || autoStopLoading"
-        @click="toggleAutoStop"
-      >
-        {{
-          autoStopLoading
-            ? "BITTE WARTEN..."
-            : skipAutoStop === null
-              ? "STATUS WIRD GELADEN..."
-              : skipAutoStop
-                ? "DAUERBETRIEB DEAKTIVIEREN"
-                : "DAUERBETRIEB AKTIVIEREN"
-        }}
-      </BaseButton>
-
-      <p v-if="autoStopError">{{ autoStopError }}</p>
+      <div v-if="showVmVersion" class="build-info-right">
+        <span>VM</span>
+        <code :title="versionInfo?.vmCommit ?? undefined">
+          {{ vmCommit }}
+        </code>
+      </div>
     </div>
 
-    <div v-if="isAdmin" class="start-controls">
-      <ServerTypeSelect
-        v-model="selectedServerType"
-        :options="serverTypes"
-        :currency="serverTypesCurrency"
-        :loading="serverTypesLoading"
-        :disabled="running"
-        @open="loadServerTypes"
+    <div
+      v-if="initializing"
+      class="loading-wrap"
+    >
+      <BaseSpinner />
+    </div>
+
+    <form
+      v-else
+      @submit.prevent="handleStart"
+    >
+      <ServerStatus
+        :status="status"
+        :running="running"
+        :ready="ready"
+        :player-count="playerCount"
+        :max-players="maxPlayers"
+        :players="players"
+        :startup-progress="startupProgress"
+        :startup-step="startupStep"
       />
 
-      <BaseButton type="submit" :disabled="running || serverTypesLoading">
+      <VolumeStorage
+        v-if="isAdmin && ready"
+        :storage="volumeStorage"
+        :loading="volumeStorageLoading"
+        :error="volumeStorageError"
+      />
+
+      <div v-if="isAdmin && running" class="auto-stop-control">
+        <BaseButton
+          type="button"
+          :disabled="!ready || skipAutoStop === null || autoStopLoading"
+          @click="toggleAutoStop"
+        >
+          {{
+            autoStopLoading
+              ? "BITTE WARTEN..."
+              : skipAutoStop === null
+                ? "STATUS WIRD GELADEN..."
+                : skipAutoStop
+                  ? "DAUERBETRIEB DEAKTIVIEREN"
+                  : "DAUERBETRIEB AKTIVIEREN"
+          }}
+        </BaseButton>
+
+        <p v-if="autoStopError">{{ autoStopError }}</p>
+      </div>
+
+      <div v-if="isAdmin" class="start-controls">
+        <ServerTypeSelect
+          v-model="selectedServerType"
+          :options="serverTypes"
+          :currency="serverTypesCurrency"
+          :loading="serverTypesLoading"
+          :disabled="running"
+          @open="loadServerTypes"
+        />
+
+        <BaseButton type="submit" :disabled="running || serverTypesLoading">
+          START
+        </BaseButton>
+      </div>
+
+      <BaseButton v-else type="submit" :disabled="running">
         START
       </BaseButton>
-    </div>
 
-    <BaseButton v-else type="submit" :disabled="running">
-      START
-    </BaseButton>
+      <p v-if="serverTypesError">{{ serverTypesError }}</p>
 
-    <p v-if="serverTypesError">{{ serverTypesError }}</p>
+      <template v-if="isAdmin">
+        <hr />
 
-    <template v-if="isAdmin">
-      <hr />
+        <BaseButton
+          variant="danger"
+          :disabled="!running || stopping"
+          @click="forceStop"
+        >
+          STOPP
+        </BaseButton>
 
-      <BaseButton
-        variant="danger"
-        :disabled="!running || stopping"
-        @click="forceStop"
-      >
-        STOPP
-      </BaseButton>
+        <WhitelistManager
+          v-if="ready"
+          :whitelist="whitelist"
+          @add="(p) => editWhitelist('add', p)"
+          @remove="(p) => editWhitelist('remove', p)"
+        />
 
-      <WhitelistManager
-        v-if="ready"
-        :whitelist="whitelist"
-        @add="(p) => editWhitelist('add', p)"
-        @remove="(p) => editWhitelist('remove', p)"
-      />
+        <ServerPresentation v-if="ready" />
+      </template>
 
-      <ServerPresentation v-if="ready" />
-    </template>
+      <p v-if="msg">{{ msg }}</p>
 
-    <p v-if="msg">{{ msg }}</p>
-
-    <div class="meta">
-      <span>{{ isAdmin ? "ADMIN" : "" }}</span>
-      <BaseButton variant="link" @click="handleLogout">LOGOUT</BaseButton>
-    </div>
-  </form>
+      <div class="meta">
+        <span>{{ isAdmin ? "ADMIN" : "" }}</span>
+        <BaseButton variant="link" @click="handleLogout">LOGOUT</BaseButton>
+      </div>
+    </form>
+  </div>
 </template>
 
 <style scoped>
-.environment-label {
-  color: var(--color-text-secondary);
-  opacity: 0.65;
-  font-size: 0.65rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-align: center;
-}
-
 .admin-banner {
   position: fixed;
   top: 0;
@@ -271,18 +351,60 @@ onUnmounted(() => {
   text-transform: uppercase;
 }
 
-.with-admin-banner {
-  margin-top: 5rem;
+.dashboard-content {
+  width: 280px;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.build-info {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.build-info-left {
+  grid-column: 1;
+  justify-self: start;
+  min-width: 0;
+}
+
+.build-info-center {
+  grid-column: 2;
+  justify-self: center;
+  text-align: center;
+}
+
+.build-info-right {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.build-info code {
+  color: var(--color-fg);
+  font: inherit;
+  text-transform: inherit;
 }
 
 .loading-wrap {
+  width: 100%;
   display: grid;
   place-items: center;
   gap: 0.75rem;
 }
 
 form {
-  width: 280px;
+  width: 100%;
   display: grid;
   gap: 0.75rem;
 }
