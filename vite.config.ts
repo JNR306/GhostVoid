@@ -27,18 +27,21 @@ const fullCommit =
   gitValue(["rev-parse", "HEAD"]);
 
 const buildCommit = fullCommit ? fullCommit.slice(0, 7) : "unknown";
+const buildDirty = Boolean(
+  gitValue(["status", "--porcelain", "--untracked-files=all"]),
+);
 
-console.info(`[ghostvoid] Build commit: ${buildCommit}`);
+console.info(
+  `[ghostvoid] Build commit: ${buildCommit}${buildDirty ? " (dirty)" : ""}`,
+);
 
 export default defineConfig({
   root: frontendRoot,
-
   envDir: root,
-
   define: {
     __BUILD_COMMIT__: JSON.stringify(buildCommit),
+    __BUILD_DIRTY__: JSON.stringify(buildDirty),
   },
-
   plugins: [
     vue(),
     vueDevTools(),
@@ -46,7 +49,6 @@ export default defineConfig({
       configPath: fileURLToPath(new URL("./wrangler.jsonc", import.meta.url)),
     }),
   ],
-
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./frontend/src", import.meta.url)),
