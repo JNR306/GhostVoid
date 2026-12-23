@@ -13,6 +13,7 @@ import BaseButton from "../components/BaseButton.vue";
 import BaseSpinner from "../components/BaseSpinner.vue";
 
 declare const __BUILD_COMMIT__: string;
+declare const __BUILD_DIRTY__: boolean;
 
 type ServerType =
   | "cx23"
@@ -74,6 +75,9 @@ const now = ref(Date.now());
 
 const buildCommit =
   typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
+
+const buildDirty =
+  typeof __BUILD_DIRTY__ === "boolean" && __BUILD_DIRTY__;
 
 const versionInfo = ref<VersionInfo | null>(null);
 const versionLoading = ref(false);
@@ -220,8 +224,8 @@ onUnmounted(() => {
     <template v-else>
       <div v-if="showVersionRow" class="build-info">
         <div v-if="isAdmin" class="build-info-left">
-          <code :title="buildCommit">
-            {{ shortCommit(buildCommit).toUpperCase() }}
+          <code :title="buildDirty ? `${buildCommit} (dirty)` : buildCommit">
+            {{ shortCommit(buildCommit).toUpperCase() }}{{ buildDirty ? "*" : "" }}
           </code>
         </div>
 
