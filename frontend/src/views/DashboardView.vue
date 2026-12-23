@@ -212,7 +212,7 @@ onUnmounted(() => {
 
   <div class="dashboard-content">
     <div v-if="showVersionRow" class="build-info">
-      <div class="build-info-left">
+      <div v-if="isAdmin" class="build-info-left">
         <code :title="buildCommit">
           {{ shortCommit(buildCommit).toUpperCase() }}
         </code>
