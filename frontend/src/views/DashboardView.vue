@@ -119,7 +119,9 @@ const vmCommit = computed(() => {
     return "";
   }
 
-  return commit.length > 7 ? commit.slice(0, 7).toUpperCase() : commit.toUpperCase();
+  return commit.length > 7
+    ? commit.slice(0, 7).toUpperCase()
+    : commit.toUpperCase();
 });
 
 const showVmVersion = computed(
@@ -211,123 +213,121 @@ onUnmounted(() => {
   </div>
 
   <div class="dashboard-content">
-    <div v-if="showVersionRow" class="build-info">
-      <div v-if="isAdmin" class="build-info-left">
-        <code :title="buildCommit">
-          {{ shortCommit(buildCommit).toUpperCase() }}
-        </code>
-      </div>
-
-      <span v-if="isTestingEnvironment" class="build-info-center">
-        BETA
-      </span>
-
-      <div v-if="showVmVersion" class="build-info-right">
-        <span>VM</span>
-        <code :title="versionInfo?.vmCommit ?? undefined">
-          {{ vmCommit }}
-        </code>
-      </div>
-    </div>
-
-    <div
-      v-if="initializing"
-      class="loading-wrap"
-    >
+    <div v-if="initializing" class="loading-wrap">
       <BaseSpinner />
     </div>
 
-    <form
-      v-else
-      @submit.prevent="handleStart"
-    >
-      <ServerStatus
-        :status="status"
-        :running="running"
-        :ready="ready"
-        :player-count="playerCount"
-        :max-players="maxPlayers"
-        :players="players"
-        :startup-progress="startupProgress"
-        :startup-step="startupStep"
-      />
+    <template v-else>
+      <div v-if="showVersionRow" class="build-info">
+        <div v-if="isAdmin" class="build-info-left">
+          <code :title="buildCommit">
+            {{ shortCommit(buildCommit).toUpperCase() }}
+          </code>
+        </div>
 
-      <VolumeStorage
-        v-if="isAdmin && ready"
-        :storage="volumeStorage"
-        :loading="volumeStorageLoading"
-        :error="volumeStorageError"
-      />
+        <span v-if="isTestingEnvironment" class="build-info-center">
+          BETA
+        </span>
 
-      <div v-if="isAdmin && running" class="auto-stop-control">
-        <BaseButton
-          type="button"
-          :disabled="!ready || skipAutoStop === null || autoStopLoading"
-          @click="toggleAutoStop"
-        >
-          {{
-            autoStopLoading
-              ? "BITTE WARTEN..."
-              : skipAutoStop === null
-                ? "STATUS WIRD GELADEN..."
-                : skipAutoStop
-                  ? "DAUERBETRIEB DEAKTIVIEREN"
-                  : "DAUERBETRIEB AKTIVIEREN"
-          }}
-        </BaseButton>
-
-        <p v-if="autoStopError">{{ autoStopError }}</p>
+        <div v-if="showVmVersion" class="build-info-right">
+          <span>VM</span>
+          <code :title="versionInfo?.vmCommit ?? undefined">
+            {{ vmCommit }}
+          </code>
+        </div>
       </div>
 
-      <div v-if="isAdmin" class="start-controls">
-        <ServerTypeSelect
-          v-model="selectedServerType"
-          :options="serverTypes"
-          :currency="serverTypesCurrency"
-          :loading="serverTypesLoading"
-          :disabled="running"
-          @open="loadServerTypes"
+      <form @submit.prevent="handleStart">
+        <ServerStatus
+          :status="status"
+          :running="running"
+          :ready="ready"
+          :player-count="playerCount"
+          :max-players="maxPlayers"
+          :players="players"
+          :startup-progress="startupProgress"
+          :startup-step="startupStep"
         />
 
-        <BaseButton type="submit" :disabled="running || serverTypesLoading">
+        <VolumeStorage
+          v-if="isAdmin && ready"
+          :storage="volumeStorage"
+          :loading="volumeStorageLoading"
+          :error="volumeStorageError"
+        />
+
+        <div v-if="isAdmin && running" class="auto-stop-control">
+          <BaseButton
+            type="button"
+            :disabled="!ready || skipAutoStop === null || autoStopLoading"
+            @click="toggleAutoStop"
+          >
+            {{
+              autoStopLoading
+                ? "BITTE WARTEN..."
+                : skipAutoStop === null
+                  ? "STATUS WIRD GELADEN..."
+                  : skipAutoStop
+                    ? "DAUERBETRIEB DEAKTIVIEREN"
+                    : "DAUERBETRIEB AKTIVIEREN"
+            }}
+          </BaseButton>
+
+          <p v-if="autoStopError">{{ autoStopError }}</p>
+        </div>
+
+        <div v-if="isAdmin" class="start-controls">
+          <ServerTypeSelect
+            v-model="selectedServerType"
+            :options="serverTypes"
+            :currency="serverTypesCurrency"
+            :loading="serverTypesLoading"
+            :disabled="running"
+            @open="loadServerTypes"
+          />
+
+          <BaseButton type="submit" :disabled="running || serverTypesLoading">
+            START
+          </BaseButton>
+        </div>
+
+        <BaseButton v-else type="submit" :disabled="running">
           START
         </BaseButton>
-      </div>
 
-      <BaseButton v-else type="submit" :disabled="running">
-        START
-      </BaseButton>
+        <p v-if="serverTypesError">{{ serverTypesError }}</p>
 
-      <p v-if="serverTypesError">{{ serverTypesError }}</p>
+        <template v-if="isAdmin">
+          <hr />
 
-      <template v-if="isAdmin">
-        <hr />
+          <BaseButton
+            variant="danger"
+            :disabled="!running || stopping"
+            @click="forceStop"
+          >
+            STOPP
+          </BaseButton>
 
-        <BaseButton
-          variant="danger"
-          :disabled="!running || stopping"
-          @click="forceStop"
-        >
-          STOPP
-        </BaseButton>
+          <WhitelistManager
+            v-if="ready"
+            :whitelist="whitelist"
+            @add="(p) => editWhitelist('add', p)"
+            @remove="(p) => editWhitelist('remove', p)"
+          />
 
-        <WhitelistManager
-          v-if="ready"
-          :whitelist="whitelist"
-          @add="(p) => editWhitelist('add', p)"
-          @remove="(p) => editWhitelist('remove', p)"
-        />
+          <ServerPresentation v-if="ready" />
+        </template>
 
-        <ServerPresentation v-if="ready" />
-      </template>
+        <p v-if="msg">{{ msg }}</p>
 
-      <p v-if="msg">{{ msg }}</p>
-
-      <div class="meta">
-        <span>{{ isAdmin ? "ADMIN" : "" }}</span>
-        <BaseButton variant="link" @click="handleLogout">LOGOUT</BaseButton>
-      </div>
-    </form>
+        <div class="meta">
+          <span>{{ isAdmin ? "ADMIN" : "" }}</span>
+          <BaseButton variant="link" @click="handleLogout">
+            LOGOUT
+          </BaseButton>
+        </div>
+      </form>
+    </template>
   </div>
 </template>
 
