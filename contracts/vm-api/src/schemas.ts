@@ -24,8 +24,7 @@ export const OnlinePlayerSchema = z.object({
 export const PlayersResponseSchema = z.object({
   playerCount: z.number().int().nonnegative(),
   maxPlayers: z.number().int().positive(),
-  // Accept the previous name-only response while older VMs are still deployed.
-  players: z.array(z.union([OnlinePlayerSchema, z.string()])),
+  players: z.array(OnlinePlayerSchema),
 });
 
 export const WhitelistEntrySchema = z.object({
@@ -92,4 +91,8 @@ export const ServerPresentationBodySchema = z.object({
 
 export const ServerIconUploadBodySchema = z.object({
   imageBase64: ServerIconBase64Schema,
+});
+
+export const VmVersionResponseSchema = z.object({
+  commit: z.string(),
 });

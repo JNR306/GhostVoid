@@ -11,6 +11,7 @@ import { storageApp } from "./routes/storage.js";
 import { autoStopApp } from "./routes/autostop.js";
 import { stopApp } from "./routes/stop.js";
 import { serverPresentationApp } from "./routes/server-presentation.js";
+import { versionApp } from "./routes/version.js";
 
 const app = new OpenAPIHono<{
   Bindings: HttpBindings;
@@ -34,6 +35,7 @@ app.route("/", storageApp);
 app.route("/", autoStopApp);
 app.route("/", stopApp);
 app.route("/", serverPresentationApp);
+app.route("/", versionApp);
 
 if (config.docsEnabled) {
   app.doc("/openapi.json", {
