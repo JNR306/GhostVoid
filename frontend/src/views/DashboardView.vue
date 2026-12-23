@@ -84,7 +84,6 @@ const versionLoading = ref(false);
 
 const vmUpdateLoading = ref(false);
 const vmUpdatePending = ref(false);
-const vmUpdateMessage = ref("");
 const vmUpdateError = ref("");
 
 const VM_UPDATE_TIMEOUT_MS = 120_000;
@@ -199,7 +198,6 @@ async function loadVersionInfo(force = false) {
         shortCommit(nextVersionInfo.vmCommit).toLowerCase()
     ) {
       vmUpdatePending.value = false;
-      vmUpdateMessage.value = "VM IST AKTUELL";
     }
   } catch {
     versionInfo.value = null;
@@ -213,12 +211,15 @@ function shortCommit(commit: string) {
 }
 
 async function updateVm() {
-  if (!showVmUpdateButton.value || vmUpdateLoading.value || vmUpdatePending.value) {
+  if (
+    !showVmUpdateButton.value ||
+    vmUpdateLoading.value ||
+    vmUpdatePending.value
+  ) {
     return;
   }
 
   vmUpdateLoading.value = true;
-  vmUpdateMessage.value = "";
   vmUpdateError.value = "";
 
   try {
@@ -241,7 +242,6 @@ async function updateVm() {
 
     vmUpdatePending.value = true;
     vmUpdateStartedAt = Date.now();
-    vmUpdateMessage.value = "UPDATE WIRD AUSGEFÜHRT...";
 
     lastVersionLoad = 0;
     void loadVersionInfo(true);
@@ -256,7 +256,6 @@ function handleLogout() {
   resetState();
   versionInfo.value = null;
   vmUpdatePending.value = false;
-  vmUpdateMessage.value = "";
   vmUpdateError.value = "";
   logout();
   router.replace({ name: "login" });
@@ -286,7 +285,6 @@ onMounted(() => {
         Date.now() - vmUpdateStartedAt > VM_UPDATE_TIMEOUT_MS
       ) {
         vmUpdatePending.value = false;
-        vmUpdateMessage.value = "";
         vmUpdateError.value =
           "Das VM-Update konnte nicht bestätigt werden. Bitte den VM-Status prüfen.";
       }
@@ -349,7 +347,6 @@ onUnmounted(() => {
         }}
       </BaseButton>
 
-      <p v-if="vmUpdateMessage">{{ vmUpdateMessage }}</p>
       <p v-if="vmUpdateError">{{ vmUpdateError }}</p>
 
       <form @submit.prevent="handleStart">
