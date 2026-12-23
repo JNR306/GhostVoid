@@ -27,6 +27,7 @@ import {
   stopRoute as vmStopRoute,
   setServerPresentationRoute as vmSetServerPresentationRoute,
   uploadServerIconRoute as vmUploadServerIconRoute,
+  updateRoute as vmUpdateRoute,
 } from "../../../contracts/vm-api/src/routes";
 
 import {
@@ -36,6 +37,7 @@ import {
   startRoute,
   statusRoute,
   stopRoute,
+  updateVmRoute,
   uploadServerIconRoute,
   versionRoute,
   volumeStorageRoute,
@@ -310,6 +312,147 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
       },
       200,
     );
+  })
+
+  .openapi(updateVmRoute, async (c) => {
+    const { "x-pin": pin } = c.req.valid("header");
+
+    if (!pin || pin !== c.env.ADMIN_PIN) {
+      return c.json({ error: "Keine Berechtigung" }, 401);
+    }
+
+    const workerCommit =
+      (c.env as VersionEnvironment).WORKER_BUILD_COMMIT || "unknown";
+
+    if (!workerCommit || workerCommit.toLowerCase() === "unknown") {
+      return c.json(
+        { error: "Worker-Version ist nicht verfügbar" },
+        503,
+      );
+    }
+
+    const server = await getServer(c.env.HCLOUD_TOKEN);
+
+    if (server === undefined) {
+      return c.json(
+        { error: "Hetzner API vorübergehend nicht erreichbar" },
+        502,
+      );
+    }
+
+    if (!server) {
+      return c.json({ error: "Server ist offline" }, 409);
+    }
+
+    if (server.status !== "running") {
+      return c.json({ error: "Server ist noch nicht bereit" }, 409);
+    }
+
+    if (!c.env.CF_RECORD_NAME) {
+      return c.json(
+        { error: "Admin-Hook-Adresse ist nicht konfiguriert" },
+        502,
+      );
+    }
+
+    try {
+      const versionResponse = await requestVmApi(
+        c.env,
+        vmGetVersionRoute.path,
+        { timeoutMs: 4000 },
+      );
+
+      if (!versionResponse.ok) {
+        return c.json(
+          {
+            error: await vmApiErrorMessage(
+              versionResponse,
+              "VM-Version konnte nicht abgefragt werden",
+            ),
+          },
+          502,
+        );
+      }
+
+      const version = await parseVmApiJson(
+        versionResponse,
+        VmVersionResponseSchema,
+      );
+
+      if (
+        !version ||
+        !version.commit ||
+        version.commit.toLowerCase() === "unknown"
+      ) {
+        return c.json(
+          { error: "VM-Version ist nicht verfügbar" },
+          502,
+        );
+      }
+
+      if (
+        version.commit.slice(0, 7).toLowerCase() ===
+        workerCommit.slice(0, 7).toLowerCase()
+      ) {
+        return c.json({ error: "VM ist bereits aktuell" }, 409);
+      }
+
+      const releaseUrl = new URL(
+        "/_vm/ghostvoid-vm.tar.gz",
+        c.req.url,
+      ).toString();
+
+      const updateResponse = await requestVmApi(
+        c.env,
+        vmUpdateRoute.path,
+        {
+          method: "POST",
+          body: { releaseUrl },
+          timeoutMs: 10000,
+        },
+      );
+
+      if (!updateResponse.ok) {
+        if (updateResponse.status === 404) {
+          return c.json(
+            {
+              error:
+                "Diese VM-Version unterstützt noch kein automatisches Update. Bitte zuerst das einmalige Bootstrap per SSH durchführen.",
+            },
+            409,
+          );
+        }
+
+        const error = await vmApiErrorMessage(
+          updateResponse,
+          "VM-Update konnte nicht gestartet werden",
+        );
+
+        return c.json(
+          { error },
+          updateResponse.status === 409 ? 409 : 502,
+        );
+      }
+
+      const parsed = await parseVmApiJson(
+        updateResponse,
+        VmOkResponseSchema,
+      );
+
+      if (!parsed) {
+        return c.json(
+          { error: "Ungültige Antwort vom VM-Update" },
+          502,
+        );
+      }
+
+      return c.json({ ok: true as const }, 202);
+    } catch {
+      return c.json(
+        { error: "VM-Update konnte nicht gestartet werden" },
+        502,
+      );
+    }
   })
 
   .openapi(serverTypesRoute, async (c) => {

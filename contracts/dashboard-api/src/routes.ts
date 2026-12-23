@@ -1,4 +1,5 @@
 import { OpenAPIHono, createRoute } from "@hono/zod-openapi";
+
 import {
   AuthFailSchema,
   AuthSuccessSchema,
@@ -621,6 +622,58 @@ export const versionRoute = createRoute({
   },
 });
 
+export const updateVmRoute = createRoute({
+  method: "post",
+  path: "/vm/update",
+  tags: ["Admin"],
+  summary: "VM-Admin-Hook auf das aktuelle Release aktualisieren",
+  request: {
+    headers: PinHeaderSchema,
+  },
+  responses: {
+    202: {
+      description: "VM-Update wurde gestartet",
+      content: {
+        "application/json": {
+          schema: OkResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: "Keine Berechtigung",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    409: {
+      description: "VM offline, bereits aktuell oder Bootstrap erforderlich",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    502: {
+      description: "VM-Admin-Hook nicht erreichbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+    503: {
+      description: "Worker-Version nicht verfügbar",
+      content: {
+        "application/json": {
+          schema: ErrorSchema,
+        },
+      },
+    },
+  },
+});
+
 const contractApp = new OpenAPIHono()
   .openapi(authRoute, (() => {}) as any)
   .openapi(statusRoute, (() => {}) as any)
@@ -635,6 +688,7 @@ const contractApp = new OpenAPIHono()
   .openapi(getServerPresentationRoute, (() => {}) as any)
   .openapi(setServerPresentationRoute, (() => {}) as any)
   .openapi(uploadServerIconRoute, (() => {}) as any)
-  .openapi(versionRoute, (() => {}) as any);
+  .openapi(versionRoute, (() => {}) as any)
+  .openapi(updateVmRoute, (() => {}) as any);
 
 export type AppType = typeof contractApp;
