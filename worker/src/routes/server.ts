@@ -49,6 +49,11 @@ import {
   vmApiErrorMessage,
 } from "../services/vm-api";
 
+declare const __BUILD_COMMIT__: string;
+
+const workerCommit =
+  typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown";
+
 type HetznerServerTypeResponse = {
   server_types?: {
     name?: string;
@@ -83,10 +88,6 @@ type HetznerPricingResponse = {
 type ServerTypePricing = {
   currency: string | null;
   price24h: Partial<Record<McServerType, number>>;
-};
-
-type VersionEnvironment = McEnv & {
-  WORKER_BUILD_COMMIT?: string;
 };
 
 async function getServerTypeAvailability(
@@ -263,9 +264,6 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
 
-    const workerCommit =
-      (c.env as VersionEnvironment).WORKER_BUILD_COMMIT || "unknown";
-
     let vmCommit: string | null = null;
     let vmStatus: "offline" | "starting" | "online" | "unavailable" =
       "unavailable";
@@ -320,9 +318,6 @@ export const serverApp = new OpenAPIHono<{ Bindings: McEnv }>()
     if (!pin || pin !== c.env.ADMIN_PIN) {
       return c.json({ error: "Keine Berechtigung" }, 401);
     }
-
-    const workerCommit =
-      (c.env as VersionEnvironment).WORKER_BUILD_COMMIT || "unknown";
 
     if (!workerCommit || workerCommit.toLowerCase() === "unknown") {
       return c.json(
